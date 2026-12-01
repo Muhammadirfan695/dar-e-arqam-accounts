@@ -19,6 +19,7 @@ export async function searchPeople(kind: "student" | "staff", search: string) {
       label: `${d.name} · ${d.designation}`,
       amount: d.baseSalary,
       dues: 0,
+      credit: 0,
     }));
   }
   const docs = await Student.find({
@@ -38,6 +39,7 @@ export async function searchPeople(kind: "student" | "staff", search: string) {
       classes.find((c) => String(c._id) === String(d.classId))
         ?.defaultMonthlyFee ?? 0,
     dues: d.previousDues,
+    credit: d.creditBalance ?? 0,
   }));
 }
 export async function studentVouchers(studentId: string) {

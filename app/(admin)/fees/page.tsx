@@ -10,6 +10,7 @@ import {
   Pagination,
 } from "@/components/common";
 import { Filters } from "@/components/filters";
+import { DeleteButton } from "@/components/forms";
 import { formatMoney } from "@/lib/utils";
 import {
   pagination,
@@ -99,6 +100,7 @@ export default async function Fees({
               </td>
               <td>
                 <Link href={`/fees/${d._id}`}>Payment / Print / WhatsApp</Link>
+                <DeleteButton entity="voucher" id={String(d._id)} />
               </td>
             </tr>
           ))}

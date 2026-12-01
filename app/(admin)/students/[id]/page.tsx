@@ -113,7 +113,8 @@ export default async function StudentDetail({
         <Panel title="Fee history">
           <div className="notice">
             Opening debt: {formatMoney(s.openingDues)} · Current outstanding
-            balance: <strong>{formatMoney(s.previousDues)}</strong>.
+            balance: <strong>{formatMoney(s.previousDues)}</strong>. Available
+            credit: <strong>{formatMoney(s.creditBalance ?? 0)}</strong>.
             Carried-forward voucher balances are not added together.
           </div>
           <div className="quick-links mb-5">

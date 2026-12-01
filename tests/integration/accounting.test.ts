@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { cascadeDelete } from "../../lib/cascade-delete";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -69,14 +70,12 @@ test(
         }
       }
       assert.ok(ready, "Temporary MongoDB server did not start");
-      await direct
-        .db("admin")
-        .command({
-          replSetInitiate: {
-            _id: "schoolTest",
-            members: [{ _id: 0, host: `127.0.0.1:${port}` }],
-          },
-        });
+      await direct.db("admin").command({
+        replSetInitiate: {
+          _id: "schoolTest",
+          members: [{ _id: 0, host: `127.0.0.1:${port}` }],
+        },
+      });
       for (let i = 0; i < 60; i++) {
         const hello = await direct.db("admin").command({ hello: 1 });
         if (hello.isWritablePrimary) break;
@@ -296,6 +295,155 @@ test(
       );
       await assert.rejects(generateSalary(salaryInput, adminId));
       assert.equal(await M.SalaryRecord.countDocuments(), 1);
+      // Permanent deletion requires the explicit UI confirmation marker.
+      await assert.rejects(
+        cascadeDelete({ entity: "student", id: String(student._id) }, adminId),
+      );
+      assert.ok(await M.Student.exists({ _id: student._id }));
+      const remove = (entity: string, id: unknown) =>
+        cascadeDelete({ entity, id: String(id), confirmed: "yes" }, adminId);
+      const purchaseExpense = await M.Expense.findOne().orFail();
+      await remove("expense", purchaseExpense._id);
+      assert.equal(await M.Expense.countDocuments(), 0);
+      assert.equal(
+        await M.BookMovement.countDocuments({ expenseId: purchaseExpense._id }),
+        0,
+      );
+      assert.equal(
+        (await M.BookInventory.findById(book._id).orFail()).stockOnHand,
+        0,
+      );
+      assert.equal(
+        await M.BookMovement.countDocuments({ type: "AdjustmentIn" }),
+        1,
+      );
+      await remove("voucher", first);
+      assert.equal(
+        (await M.Student.findById(student._id).orFail()).previousDues,
+        400,
+      );
+      assert.equal(
+        (await M.FeeVoucher.findById(second).orFail()).remainingBalance,
+        400,
+      );
+      assert.equal(await M.FeePayment.countDocuments({ voucherId: first }), 0);
+      await remove("salary", salaryId);
+      assert.equal(await M.SalaryRecord.countDocuments(), 0);
+      await generateSalary(salaryInput, adminId);
+      await remove("staff", staff._id);
+      assert.equal(await M.SalaryRecord.countDocuments(), 0);
+      assert.equal(await M.Staff.countDocuments(), 0);
+
+      // Deleting old charges can turn a surviving later receipt into a credit.
+      const creditStudent = await M.Student.create({
+        rollNo: "CREDIT",
+        name: "Credit",
+        fatherName: "Parent",
+        classId: classroom._id,
+        whatsappNumber: "03001234567",
+      });
+      const issue = (month: number, value: number) =>
+        issueVoucher(
+          {
+            studentId: String(creditStudent._id),
+            billingMonth: month,
+            billingYear: 2090,
+            dueDate: due,
+            discount: 0,
+            items: [{ categoryId: String(category._id), amount: value }],
+          },
+          adminId,
+        );
+      const oldCharge = await issue(1, 1000),
+        laterCharge = await issue(2, 100);
+      await receivePayment(
+        {
+          voucherId: laterCharge,
+          amount: 1000,
+          method: "Cash",
+          idempotencyKey: randomUUID(),
+        },
+        adminId,
+      );
+      await remove("voucher", oldCharge);
+      assert.equal(
+        (await M.Student.findById(creditStudent._id).orFail()).creditBalance,
+        900,
+      );
+      const future = await issue(3, 200);
+      assert.equal(
+        (await M.FeeVoucher.findById(future).orFail()).netPayable,
+        0,
+      );
+      assert.equal(
+        (await M.Student.findById(creditStudent._id).orFail()).creditBalance,
+        700,
+      );
+      await remove("student", creditStudent._id);
+      assert.equal(
+        await M.FeePayment.countDocuments({ studentId: creditStudent._id }),
+        0,
+      );
+      assert.equal(
+        await M.FeeVoucher.countDocuments({ studentId: creditStudent._id }),
+        0,
+      );
+
+      await M.SchoolSettings.updateOne(
+        {},
+        { $set: { monthlyFeeCategoryId: category._id } },
+      );
+      await remove("feeCategory", category._id);
+      assert.equal(await M.FeeVoucher.countDocuments(), 0);
+      assert.equal(await M.FeePayment.countDocuments(), 0);
+      assert.equal(
+        (await M.Student.findById(student._id).orFail()).previousDues,
+        100,
+      );
+      assert.equal(
+        (await M.SchoolSettings.findOne().orFail()).monthlyFeeCategoryId,
+        null,
+      );
+      assert.equal(
+        await M.BookMovement.countDocuments({
+          type: { $in: ["Issue", "Return"] },
+        }),
+        0,
+      );
+      await remove("book", book._id);
+      assert.equal(await M.BookMovement.countDocuments(), 0);
+      assert.equal(await M.BookInventory.countDocuments(), 0);
+
+      const classBook = await M.BookInventory.create({
+        sku: "CLASS-BOOK",
+        name: "Class book",
+        classId: classroom._id,
+        unitCost: 10,
+      });
+      await moveBooks(
+        {
+          bookId: String(classBook._id),
+          type: "Purchase",
+          quantity: 2,
+          expenseCategoryId: String(expenses._id),
+          idempotencyKey: randomUUID(),
+        },
+        adminId,
+      );
+      await remove("class", classroom._id);
+      assert.equal(await M.Student.countDocuments(), 0);
+      assert.equal(await M.BookInventory.countDocuments(), 0);
+      assert.equal(await M.BookMovement.countDocuments(), 0);
+      assert.equal(await M.Expense.countDocuments(), 0);
+      await M.Expense.create({
+        categoryId: expenses._id,
+        categoryName: expenses.name,
+        amount: 100,
+        createdBy: adminId,
+      });
+      await remove("expenseCategory", expenses._id);
+      assert.equal(await M.Expense.countDocuments(), 0);
+      assert.equal(await M.ExpenseCategory.countDocuments(), 0);
     } finally {
       await disconnectDB();
       await direct.close();

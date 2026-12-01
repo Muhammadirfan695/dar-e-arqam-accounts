@@ -1,10 +1,17 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useDataRevision } from "./data-refresh";
 import { searchPeople, studentVouchers } from "@/actions/lookups";
 import { ActionForm } from "./forms";
 import { Field, Notes, Select } from "./fields";
 import { formatMoney, today } from "@/lib/utils";
-type Person = { id: string; label: string; amount: number; dues: number };
+type Person = {
+  id: string;
+  label: string;
+  amount: number;
+  dues: number;
+  credit: number;
+};
 export function PersonSelect({
   kind,
   onSelect,
@@ -12,11 +19,22 @@ export function PersonSelect({
   kind: "student" | "staff";
   onSelect: (person: Person | null) => void;
 }) {
+  const revision = useDataRevision();
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+  const previousRevision = useRef(revision);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Person | null>(null);
   const [options, setOptions] = useState<Person[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  useEffect(() => {
+    if (previousRevision.current === revision) return;
+    previousRevision.current = revision;
+    setSelected(null);
+    setOptions([]);
+    onSelectRef.current(null);
+  }, [revision]);
   useEffect(() => {
     let active = true;
     const timer = setTimeout(async () => {
@@ -38,7 +56,7 @@ export function PersonSelect({
       active = false;
       clearTimeout(timer);
     };
-  }, [search, kind, selected]);
+  }, [search, kind, selected, revision]);
   return (
     <div className="field col-span-full">
       <label htmlFor={`${kind}-search`}>
@@ -219,7 +237,13 @@ export function VoucherForm({
         Current charges: {formatMoney(total)} · Previous dues:{" "}
         {formatMoney(person?.dues ?? 0)} ·{" "}
         <strong>
-          Net payable: {formatMoney(total + (person?.dues ?? 0) - discount)}
+          Net payable:{" "}
+          {formatMoney(
+            Math.max(
+              0,
+              total + (person?.dues ?? 0) - discount - (person?.credit ?? 0),
+            ),
+          )}
         </strong>
       </div>
       <Notes />
@@ -301,6 +325,7 @@ export function MovementForm({
   categories: { value: string; label: string }[];
   requestId: string;
 }) {
+  const revision = useDataRevision();
   const [type, setType] = useState("Purchase"),
     [person, setPerson] = useState<Person | null>(null),
     [vouchers, setVouchers] = useState<{ id: string; label: string }[]>([]);
@@ -318,7 +343,7 @@ export function MovementForm({
     return () => {
       active = false;
     };
-  }, [person]);
+  }, [person, revision]);
   return (
     <ActionForm operation="movement" label="Record stock movement">
       <input type="hidden" name="bookId" value={bookId} />

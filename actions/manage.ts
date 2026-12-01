@@ -1,4 +1,5 @@
 "use server";
+import { cascadeDelete } from "@/lib/cascade-delete";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
@@ -58,6 +59,8 @@ export async function mutate(
       resultId = await generateSalary(raw, String(admin._id));
     else if (operation === "movement")
       resultId = await moveBooks(raw, String(admin._id));
+    else if (operation === "delete")
+      await cascadeDelete(raw, String(admin._id));
     else
       await transaction(async (session) => {
         switch (operation) {
@@ -68,6 +71,8 @@ export async function mutate(
               isActive: true,
             }).session(session);
             ensure(classroom, "Choose an active class.");
+            classroom.markModified("updatedAt");
+            await classroom.save({ session });
             const student = id
               ? await Student.findById(id).session(session)
               : new Student({ openingDues: data.previousDues });
@@ -166,14 +171,15 @@ export async function mutate(
             for (const category of [
               data.monthlyFeeCategoryId,
               data.booksFeeCategoryId,
-            ].filter(Boolean))
-              ensure(
-                await FeeCategory.exists({
-                  _id: category,
-                  isActive: true,
-                }).session(session),
-                "Select active fee categories.",
-              );
+            ].filter(Boolean)) {
+              const linkedCategory = await FeeCategory.findOne({
+                _id: category,
+                isActive: true,
+              }).session(session);
+              ensure(linkedCategory, "Select active fee categories.");
+              linkedCategory.markModified("updatedAt");
+              await linkedCategory.save({ session });
+            }
             const doc = await SchoolSettings.findOne({ singletonKey: "school" })
               .session(session)
               .orFail();
@@ -203,6 +209,8 @@ export async function mutate(
               isActive: true,
             }).session(session);
             ensure(category, "Select an active expense category.");
+            category.markModified("updatedAt");
+            await category.save({ session });
             if (id)
               ensure(
                 !(await BookMovement.exists({ expenseId: id }).session(
@@ -253,105 +261,28 @@ export async function mutate(
             await doc.save({ session });
             break;
           }
-          case "delete": {
-            ensure(id, "Missing record ID.");
-            switch (
-              z
-                .enum([
-                  "student",
-                  "staff",
-                  "class",
-                  "feeCategory",
-                  "expenseCategory",
-                  "book",
-                  "expense",
-                ])
-                .parse(raw.entity)
-            ) {
-              case "student":
-                ensure(
-                  !(await FeeVoucher.exists({ studentId: id }).session(
-                    session,
-                  )) &&
-                    !(await BookMovement.exists({ studentId: id }).session(
-                      session,
-                    )),
-                  "Student has history. Set status to Left instead.",
-                );
-                await Student.deleteOne({ _id: id }, { session });
-                break;
-              case "staff":
-                ensure(
-                  !(await SalaryRecord.exists({ staffId: id }).session(
-                    session,
-                  )),
-                  "Staff member has salary history. Deactivate instead.",
-                );
-                await Staff.deleteOne({ _id: id }, { session });
-                break;
-              case "class":
-                ensure(
-                  !(await Student.exists({ classId: id }).session(session)) &&
-                    !(await BookInventory.exists({ classId: id }).session(
-                      session,
-                    )),
-                  "Class is in use. Deactivate instead.",
-                );
-                await Class.deleteOne({ _id: id }, { session });
-                break;
-              case "feeCategory":
-                ensure(
-                  !(await FeeVoucher.exists({ "items.categoryId": id }).session(
-                    session,
-                  )) &&
-                    !(await SchoolSettings.exists({
-                      $or: [
-                        { monthlyFeeCategoryId: id },
-                        { booksFeeCategoryId: id },
-                      ],
-                    }).session(session)),
-                  "Fee category is in use. Deactivate instead.",
-                );
-                await FeeCategory.deleteOne({ _id: id }, { session });
-                break;
-              case "expenseCategory":
-                ensure(
-                  !(await Expense.exists({ categoryId: id }).session(session)),
-                  "Expense category is in use. Deactivate instead.",
-                );
-                await ExpenseCategory.deleteOne({ _id: id }, { session });
-                break;
-              case "book":
-                ensure(
-                  !(await BookMovement.exists({ bookId: id }).session(session)),
-                  "Book has movement history. Deactivate instead.",
-                );
-                await BookInventory.deleteOne(
-                  { _id: id, stockOnHand: 0 },
-                  { session },
-                );
-                break;
-              case "expense":
-                ensure(
-                  !(await BookMovement.exists({ expenseId: id }).session(
-                    session,
-                  )),
-                  "Inventory purchase expenses cannot be deleted independently.",
-                );
-                await Expense.deleteOne({ _id: id }, { session });
-                break;
-            }
-            break;
-          }
           default:
             throw new BusinessError("Unknown operation.");
         }
       });
+    for (const path of [
+      "/",
+      "/students",
+      "/fees",
+      "/inventory",
+      "/staff",
+      "/salaries",
+      "/expenses",
+      "/settings",
+    ])
+      revalidatePath(path);
     revalidatePath("/", "layout");
     return {
       ok: true,
       message:
-        operation === "delete" ? "Record deleted." : "Saved successfully.",
+        operation === "delete"
+          ? "Record and linked records permanently deleted. All lists and balances refreshed."
+          : "Saved successfully.",
       id: resultId,
     };
   } catch (error) {

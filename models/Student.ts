@@ -20,6 +20,7 @@ const schema = new Schema(
     openingDues: money,
     // Cached current ledger balance; do not sum voucher carry-forward snapshots.
     previousDues: money,
+    creditBalance: money,
     status: {
       type: String,
       enum: ["Active", "Left"],

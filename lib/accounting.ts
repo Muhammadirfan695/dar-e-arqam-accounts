@@ -62,6 +62,8 @@ export async function issueVoucher(input: unknown, adminId: string) {
     const classroom = await Class.findById(student.classId)
       .session(session)
       .orFail();
+    classroom.markModified("updatedAt");
+    await classroom.save({ session });
     const latest = await FeeVoucher.findOne({ studentId: student._id })
       .sort({ billingYear: -1, billingMonth: -1 })
       .session(session);
@@ -79,12 +81,17 @@ export async function issueVoucher(input: unknown, adminId: string) {
       categories.length === data.items.length,
       "One or more selected fee categories are inactive or missing.",
     );
+    for (const category of categories) {
+      category.markModified("updatedAt");
+      await category.save({ session });
+    }
     const issuedAt = new Date();
     // A date-only due date means the end of that school day.
-    data.dueDate = new Date(data.dueDate.getTime() + 86_400_000 - 1);
-    ensure(data.dueDate >= issuedAt, "Due date cannot be before today.");
+    const dueDate = new Date(data.dueDate.getTime() + 86_400_000 - 1);
+    ensure(dueDate >= issuedAt, "Due date cannot be before today.");
     const voucher = new FeeVoucher({
       ...data,
+      dueDate,
       voucherNo: `FV-${data.billingYear}-${randomUUID().slice(0, 12).toUpperCase()}`,
       studentSnapshot: {
         name: student.name,
@@ -99,11 +106,24 @@ export async function issueVoucher(input: unknown, adminId: string) {
       })),
       issuedAt,
       previousDues: student.previousDues,
+      creditApplied: Math.min(
+        student.creditBalance ?? 0,
+        Math.max(
+          0,
+          roundMoney(
+            data.items.reduce((sum, item) => sum + item.amount, 0) -
+              data.discount,
+          ),
+        ),
+      ),
       receiptBaseline: await receipts(student._id, session),
       createdBy: adminId,
     });
     await voucher.save({ session });
     student.previousDues = voucher.netPayable;
+    student.creditBalance = roundMoney(
+      (student.creditBalance ?? 0) - voucher.creditApplied,
+    );
     // Always write the student to serialize issuance and payment transactions.
     student.markModified("previousDues");
     await student.save({ session });
@@ -175,6 +195,8 @@ export async function generateSalary(input: unknown, adminId: string) {
       status: "Active",
     }).session(session);
     ensure(staff, "Active staff member not found.");
+    staff.markModified("updatedAt");
+    await staff.save({ session });
     const paymentDate =
       data.status === "Paid" ? date.parse(data.paymentDate) : null;
     ensure(
@@ -233,6 +255,8 @@ export async function moveBooks(input: unknown, adminId: string) {
         isActive: true,
       }).session(session);
       ensure(category, "Choose an active expense category for the purchase.");
+      category.markModified("updatedAt");
+      await category.save({ session });
       const amount = positiveAmount.parse(
         roundMoney(unitAmount * data.quantity),
       );
@@ -255,6 +279,8 @@ export async function moveBooks(input: unknown, adminId: string) {
         objectId.parse(data.studentId),
       ).session(session);
       ensure(student, "Student not found.");
+      student.markModified("updatedAt");
+      await student.save({ session });
       studentId = student._id;
       if (data.type === "Issue") {
         ensure(book.stockOnHand >= data.quantity, "Insufficient stock.");

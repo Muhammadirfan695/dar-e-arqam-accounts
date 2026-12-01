@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { SalaryRecord, SchoolSettings, Staff } from "@/models";
 import { Banner, PageTitle, Panel, Table } from "@/components/common";
-import { ActionForm } from "@/components/forms";
+import { ActionForm, DeleteButton } from "@/components/forms";
 import { Field } from "@/components/fields";
 import { Share } from "@/components/share";
 import { dateText, formatMoney, today } from "@/lib/utils";
@@ -39,6 +39,7 @@ export default async function SalaryDetail({
             message={message}
             url={whatsappLink(staff.whatsappNumber, message)}
           />
+          <DeleteButton entity="salary" id={id} goTo="/salaries" />
         </div>
         {s.status === "Unpaid" && (
           <Panel title="Mark salary paid">

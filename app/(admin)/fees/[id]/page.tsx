@@ -9,7 +9,7 @@ import {
   Table,
   Pagination,
 } from "@/components/common";
-import { ActionForm } from "@/components/forms";
+import { ActionForm, DeleteButton } from "@/components/forms";
 import { Field, Notes, Select } from "@/components/fields";
 import { Share } from "@/components/share";
 import { dateText, formatMoney } from "@/lib/utils";
@@ -55,6 +55,7 @@ export default async function VoucherDetail({
             message={message}
             url={whatsappLink(student.whatsappNumber, message)}
           />
+          <DeleteButton entity="voucher" id={id} goTo="/fees" />
         </div>
         {v.remainingBalance > 0 && student.previousDues > 0 && (
           <Panel title="Record payment">
@@ -126,6 +127,7 @@ export default async function VoucherDetail({
           {[
             ["Current charges", v.currentTotal],
             ["Previous dues", v.previousDues],
+            ["Credit applied", v.creditApplied ?? 0],
             ["Discount", v.discount],
             ["Total payable", v.netPayable],
             ["Paid / settled", v.paidAmount],

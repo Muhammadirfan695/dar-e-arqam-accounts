@@ -17,6 +17,7 @@ type FeeMessage = {
   billingYear: number;
   items: { categoryName: string; amount: number }[];
   previousDues: number;
+  creditApplied?: number;
   discount: number;
   netPayable: number;
   paidAmount: number;
@@ -35,6 +36,7 @@ export function feeMessage(school: string, voucher: FeeMessage) {
     "",
     ...voucher.items.map((i) => `${i.categoryName}: ${formatMoney(i.amount)}`),
     `Previous dues: ${formatMoney(voucher.previousDues)}`,
+    `Credit applied: ${formatMoney(voucher.creditApplied ?? 0)}`,
     `Discount: ${formatMoney(voucher.discount)}`,
     `Total payable: ${formatMoney(voucher.netPayable)}`,
     `Paid / settled: ${formatMoney(voucher.paidAmount)}`,

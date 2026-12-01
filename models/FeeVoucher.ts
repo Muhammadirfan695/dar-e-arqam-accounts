@@ -48,6 +48,7 @@ const schema = new Schema(
     currentTotal: money,
     previousDues: money,
     receiptBaseline: money,
+    creditApplied: money,
     discount: money,
     netPayable: money,
     paidAmount: money,
@@ -71,7 +72,7 @@ schema.pre("validate", function () {
   if (this.discount > this.currentTotal)
     this.invalidate("discount", "Discount cannot exceed current charges.");
   this.netPayable = roundMoney(
-    this.currentTotal + this.previousDues - this.discount,
+    this.currentTotal + this.previousDues - this.discount - this.creditApplied,
   );
   if (this.paidAmount > this.netPayable)
     this.invalidate("paidAmount", "Payment cannot exceed net payable.");
