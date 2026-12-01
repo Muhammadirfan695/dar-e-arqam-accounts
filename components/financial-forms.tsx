@@ -130,7 +130,11 @@ export function VoucherForm({
         kind="student"
         onSelect={(p) => {
           setPerson(p);
-          if (p && monthlyCategory)
+          if (
+            p &&
+            monthlyCategory &&
+            categories.some((c) => c.id === monthlyCategory)
+          )
             setItems((v) => ({ ...v, [monthlyCategory]: p.amount }));
         }}
       />

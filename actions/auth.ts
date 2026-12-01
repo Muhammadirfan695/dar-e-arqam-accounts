@@ -19,7 +19,11 @@ export async function signIn(
         .email()
         .max(254)
         .transform((v) => v.toLowerCase()),
-      password: z.string().min(1).max(72),
+      password: z
+        .string()
+        .min(1)
+        .max(72)
+        .refine((value) => Buffer.byteLength(value, "utf8") <= 72),
     })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success)
