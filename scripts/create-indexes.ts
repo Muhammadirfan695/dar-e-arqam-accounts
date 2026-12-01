@@ -12,7 +12,9 @@ async function main() {
   }
 }
 
-main().catch(error => {
-  console.error(`Index creation failed: ${databaseErrorHint(error)}`);
-  process.exitCode = 1;
-}).finally(disconnectDB);
+main()
+  .catch((error) => {
+    console.error(`Index creation failed: ${databaseErrorHint(error)}`);
+    process.exitCode = 1;
+  })
+  .finally(disconnectDB);

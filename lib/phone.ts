@@ -8,5 +8,8 @@ export function normalizeWhatsAppNumber(input: string): string {
 }
 
 export function isWhatsAppNumber(value: string): boolean {
-  return /^[1-9]\d{7,14}$/.test(value) && (!value.startsWith("92") || /^923\d{9}$/.test(value));
+  return (
+    /^[1-9]\d{7,14}$/.test(value) &&
+    (!value.startsWith("92") || /^923\d{9}$/.test(value))
+  );
 }

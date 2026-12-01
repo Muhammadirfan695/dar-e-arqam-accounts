@@ -1,19 +1,34 @@
 import { Schema, type InferSchemaType } from "mongoose";
-import { money, phone, ref, registeredModel, requiredText, schemaOptions } from "./shared";
+import {
+  money,
+  phone,
+  ref,
+  registeredModel,
+  requiredText,
+  schemaOptions,
+} from "./shared";
 
-const schema = new Schema({
-  rollNo: { ...requiredText, uppercase: true, maxlength: 50 },
-  name: requiredText,
-  fatherName: requiredText,
-  classId: ref("Class"),
-  whatsappNumber: phone,
-  admissionDate: { type: Date, required: true, default: Date.now },
-  // Opening balance is immutable after ledger activation in the future actions layer.
-  openingDues: money,
-  // Cached current ledger balance; do not sum voucher carry-forward snapshots.
-  previousDues: money,
-  status: { type: String, enum: ["Active", "Left"], default: "Active", required: true },
-}, schemaOptions);
+const schema = new Schema(
+  {
+    rollNo: { ...requiredText, uppercase: true, maxlength: 50 },
+    name: requiredText,
+    fatherName: requiredText,
+    classId: ref("Class"),
+    whatsappNumber: phone,
+    admissionDate: { type: Date, required: true, default: Date.now },
+    // Opening balance is immutable after ledger activation in the future actions layer.
+    openingDues: money,
+    // Cached current ledger balance; do not sum voucher carry-forward snapshots.
+    previousDues: money,
+    status: {
+      type: String,
+      enum: ["Active", "Left"],
+      default: "Active",
+      required: true,
+    },
+  },
+  schemaOptions,
+);
 schema.index({ rollNo: 1 }, { unique: true });
 schema.index({ classId: 1, status: 1, createdAt: -1, _id: -1 });
 schema.index({ status: 1, createdAt: -1, _id: -1 });

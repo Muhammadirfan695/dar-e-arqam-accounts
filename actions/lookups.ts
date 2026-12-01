@@ -10,15 +10,45 @@ export async function searchPeople(kind: "student" | "staff", search: string) {
   const query = z.string().trim().max(100).parse(search);
   const regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
   if (kind === "staff") {
-    const docs = await Staff.find({ status: "Active", name: regex }).sort({ name: 1 }).limit(20).lean();
-    return docs.map(d => ({ id: String(d._id), label: `${d.name} · ${d.designation}`, amount: d.baseSalary, dues: 0 }));
+    const docs = await Staff.find({ status: "Active", name: regex })
+      .sort({ name: 1 })
+      .limit(20)
+      .lean();
+    return docs.map((d) => ({
+      id: String(d._id),
+      label: `${d.name} · ${d.designation}`,
+      amount: d.baseSalary,
+      dues: 0,
+    }));
   }
-  const docs = await Student.find({ status: "Active", $or: [{ name: regex }, { rollNo: regex }, { whatsappNumber: regex }] }).sort({ name: 1 }).limit(20).lean();
-  const classes = await Class.find({ _id: { $in: docs.map(d => d.classId) } }).lean();
-  return docs.map(d => ({ id: String(d._id), label: `${d.rollNo} · ${d.name} · ${classes.find(c => String(c._id) === String(d.classId))?.name ?? ""}`, amount: classes.find(c => String(c._id) === String(d.classId))?.defaultMonthlyFee ?? 0, dues: d.previousDues }));
+  const docs = await Student.find({
+    status: "Active",
+    $or: [{ name: regex }, { rollNo: regex }, { whatsappNumber: regex }],
+  })
+    .sort({ name: 1 })
+    .limit(20)
+    .lean();
+  const classes = await Class.find({
+    _id: { $in: docs.map((d) => d.classId) },
+  }).lean();
+  return docs.map((d) => ({
+    id: String(d._id),
+    label: `${d.rollNo} · ${d.name} · ${classes.find((c) => String(c._id) === String(d.classId))?.name ?? ""}`,
+    amount:
+      classes.find((c) => String(c._id) === String(d.classId))
+        ?.defaultMonthlyFee ?? 0,
+    dues: d.previousDues,
+  }));
 }
 export async function studentVouchers(studentId: string) {
-  await requireAdmin(); objectId.parse(studentId);
-  const docs = await FeeVoucher.find({ studentId }).sort({ issuedAt: -1 }).limit(24).lean();
-  return docs.map(d => ({ id: String(d._id), label: `${d.voucherNo} · ${d.billingMonth}/${d.billingYear}` }));
+  await requireAdmin();
+  objectId.parse(studentId);
+  const docs = await FeeVoucher.find({ studentId })
+    .sort({ issuedAt: -1 })
+    .limit(24)
+    .lean();
+  return docs.map((d) => ({
+    id: String(d._id),
+    label: `${d.voucherNo} · ${d.billingMonth}/${d.billingYear}`,
+  }));
 }
