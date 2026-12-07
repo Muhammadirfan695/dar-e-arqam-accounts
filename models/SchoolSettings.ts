@@ -1,3 +1,4 @@
+import { defaults } from "../lib/option-values";
 import { Schema, type InferSchemaType } from "mongoose";
 import { notes, requiredText, registeredModel, schemaOptions } from "./shared";
 
@@ -25,6 +26,47 @@ const schema = new Schema(
     },
     name: { ...requiredText, default: "Dar-e-Arqam School" },
     address: notes,
+    bankName: notes,
+    bankAccount: notes,
+    challanNote: {
+      type: String,
+      default: "Note: The Challan must be paid within due date.",
+      maxlength: 2000,
+    },
+    dropdownDefaultsVersion: { type: Number, default: 0 },
+    financialStatuses: {
+      type: [
+        { name: requiredText, isActive: { type: Boolean, default: true } },
+      ],
+      default: () => defaults.financialStatuses.map((name) => ({ name })),
+    },
+    expenseStatuses: {
+      type: [
+        { name: requiredText, isActive: { type: Boolean, default: true } },
+      ],
+      default: () => defaults.expenseStatuses.map((name) => ({ name })),
+    },
+    studentStatuses: {
+      type: [
+        { name: requiredText, isActive: { type: Boolean, default: true } },
+      ],
+      default: () => defaults.studentStatuses.map((name) => ({ name })),
+    },
+    staffStatuses: {
+      type: [
+        { name: requiredText, isActive: { type: Boolean, default: true } },
+      ],
+      default: () => defaults.staffStatuses.map((name) => ({ name })),
+    },
+    paymentMethods: {
+      type: [
+        { name: requiredText, isActive: { type: Boolean, default: true } },
+      ],
+      default: () =>
+        defaults.paymentMethods.map((name) => ({
+          name,
+        })),
+    },
     contactNumber: { type: String, trim: true, default: "", maxlength: 40 },
     monthlyFeeCategoryId: {
       type: Schema.Types.ObjectId,

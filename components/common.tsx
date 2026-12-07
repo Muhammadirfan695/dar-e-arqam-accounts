@@ -11,12 +11,12 @@ export function PageTitle({
 }) {
   return (
     <header className="page-title">
-      <div>
+      <div className="min-w-0 flex-1">
         <p className="eyebrow">DAR-E-ARQAM · SCHOOL OFFICE</p>
         <h1>{title}</h1>
         <p className="muted mt-2">{subtitle}</p>
       </div>
-      {action}
+      <div className="flex flex-wrap gap-2 min-w-0">{action}</div>
     </header>
   );
 }

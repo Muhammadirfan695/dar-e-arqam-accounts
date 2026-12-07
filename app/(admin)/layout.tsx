@@ -6,6 +6,7 @@ import { signOut } from "@/actions/auth";
 import { DataRefreshProvider } from "@/components/data-refresh";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 300;
 export default async function AdminLayout({
   children,
 }: {
@@ -31,7 +32,7 @@ export default async function AdminLayout({
             </div>
           </div>
         </aside>
-        <div className="workspace">
+        <div className="workspace min-w-0 flex-1 overflow-x-hidden">
           <header className="topbar no-print">
             <div>
               <strong>{school?.name ?? "Dar-e-Arqam School"}</strong>

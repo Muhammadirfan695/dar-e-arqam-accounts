@@ -16,7 +16,7 @@ export function Share({
     <div className="no-print space-y-3">
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => window.print()} variant="outline">
-          {salary ? "Print salary slip" : "Print receipt"}
+          {salary ? "Print salary slip" : "Print (3-Copy Challan)"}
         </Button>
         <a
           className={buttonVariants()}

@@ -1,3 +1,5 @@
+import { labelForStatus, displayStatus } from "./financial-status";
+import { assertConfigured } from "./options";
 import mongoose, { type ClientSession } from "mongoose";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -48,15 +50,19 @@ async function receipts(studentId: unknown, session: ClientSession) {
 }
 
 export async function issueVoucher(input: unknown, adminId: string) {
-  const data = voucherSchema.parse(input);
+  const { initialPayment, paymentMethod, statusLabel, ...data } =
+    voucherSchema.parse(input);
   ensure(
     new Set(data.items.map((i) => i.categoryId)).size === data.items.length,
     "Select each fee category only once.",
   );
   return transaction(async (session) => {
+    if (statusLabel)
+      await assertConfigured("financialStatuses", statusLabel, "", session);
+    await assertConfigured("paymentMethods", paymentMethod, "", session);
     const student = await Student.findOne({
       _id: data.studentId,
-      status: "Active",
+      status: { $ne: "Left" },
     }).session(session);
     ensure(student, "Active student not found.");
     const classroom = await Class.findById(student.classId)
@@ -91,6 +97,7 @@ export async function issueVoucher(input: unknown, adminId: string) {
     ensure(dueDate >= issuedAt, "Due date cannot be before today.");
     const voucher = new FeeVoucher({
       ...data,
+      paymentMethod,
       dueDate,
       voucherNo: `FV-${data.billingYear}-${randomUUID().slice(0, 12).toUpperCase()}`,
       studentSnapshot: {
@@ -98,6 +105,7 @@ export async function issueVoucher(input: unknown, adminId: string) {
         fatherName: student.fatherName,
         rollNo: student.rollNo,
         className: classroom.name,
+        section: student.section ?? "",
       },
       items: data.items.map((i) => ({
         ...i,
@@ -112,7 +120,8 @@ export async function issueVoucher(input: unknown, adminId: string) {
           0,
           roundMoney(
             data.items.reduce((sum, item) => sum + item.amount, 0) -
-              data.discount,
+              data.discount +
+              data.fine,
           ),
         ),
       ),
@@ -127,13 +136,36 @@ export async function issueVoucher(input: unknown, adminId: string) {
     // Always write the student to serialize issuance and payment transactions.
     student.markModified("previousDues");
     await student.save({ session });
+    if (initialPayment > 0)
+      await receivePayment(
+        {
+          voucherId: String(voucher._id),
+          amount: initialPayment,
+          method: paymentMethod,
+          idempotencyKey: randomUUID(),
+        },
+        adminId,
+        session,
+      );
+    if (statusLabel) {
+      const issued = await FeeVoucher.findById(voucher._id)
+        .session(session)
+        .orFail();
+      issued.statusLabel = labelForStatus(statusLabel, issued.status);
+      await issued.save({ session });
+    }
     return String(voucher._id);
   });
 }
 
-export async function receivePayment(input: unknown, adminId: string) {
+export async function receivePayment(
+  input: unknown,
+  adminId: string,
+  outerSession?: ClientSession,
+) {
   const data = paymentSchema.parse(input);
-  return transaction(async (session) => {
+  const work = async (session: ClientSession) => {
+    await assertConfigured("paymentMethods", data.method, "", session);
     const existing = await FeePayment.findOne({
       idempotencyKey: data.idempotencyKey,
     }).session(session);
@@ -147,6 +179,13 @@ export async function receivePayment(input: unknown, adminId: string) {
     }
     const voucher = await FeeVoucher.findById(data.voucherId).session(session);
     ensure(voucher, "Voucher not found.");
+    if (data.statusLabel)
+      await assertConfigured(
+        "financialStatuses",
+        data.statusLabel,
+        displayStatus(voucher),
+        session,
+      );
     const student = await Student.findById(voucher.studentId)
       .session(session)
       .orFail();
@@ -158,7 +197,11 @@ export async function receivePayment(input: unknown, adminId: string) {
     const [payment] = await FeePayment.create(
       [
         {
-          ...data,
+          voucherId: data.voucherId,
+          amount: data.amount,
+          method: data.method,
+          notes: data.notes,
+          idempotencyKey: data.idempotencyKey,
           receiptNo: `RC-${randomUUID().toUpperCase()}`,
           studentId: student._id,
           paymentDate: new Date(),
@@ -183,28 +226,52 @@ export async function receivePayment(input: unknown, adminId: string) {
       );
       await document.save({ session });
     }
+    const updated = await FeeVoucher.findById(voucher._id)
+      .session(session)
+      .orFail();
+    updated.paymentMethod = data.method;
+    if (data.statusLabel !== undefined)
+      updated.statusLabel = labelForStatus(data.statusLabel, updated.status);
+    await updated.save({ session });
     return String(payment._id);
-  });
+  };
+  return outerSession ? work(outerSession) : transaction(work);
 }
 
 export async function generateSalary(input: unknown, adminId: string) {
   const data = salarySchema.parse(input);
   return transaction(async (session) => {
+    await assertConfigured("paymentMethods", data.paymentMethod, "", session);
     const staff = await Staff.findOne({
       _id: data.staffId,
-      status: "Active",
+      status: { $ne: "Inactive" },
     }).session(session);
     ensure(staff, "Active staff member not found.");
     staff.markModified("updatedAt");
     await staff.save({ session });
-    const paymentDate =
-      data.status === "Paid" ? date.parse(data.paymentDate) : null;
+    await assertConfigured("financialStatuses", data.status, "", session);
+    const netSalary = roundMoney(
+      staff.baseSalary + data.bonus - data.deductions,
+    );
+    const paidAmount =
+      data.paidAmount ?? (data.status === "Paid" ? netSalary : 0);
+    const status =
+      paidAmount === 0
+        ? "Unpaid"
+        : paidAmount === netSalary
+          ? "Paid"
+          : "Partial";
+    const statusLabel = labelForStatus(data.status, status);
+    const paymentDate = paidAmount > 0 ? date.parse(data.paymentDate) : null;
     ensure(
       !paymentDate || paymentDate <= new Date(),
       "Payment date cannot be in the future.",
     );
     const salary = new SalaryRecord({
       ...data,
+      status,
+      statusLabel,
+      paidAmount,
       paymentDate,
       baseSalary: staff.baseSalary,
       staffSnapshot: { name: staff.name, designation: staff.designation },

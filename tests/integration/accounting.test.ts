@@ -1,5 +1,9 @@
+import { manageOption } from "../../lib/manage-options";
+import { configuredOptions, assertConfigured } from "../../lib/options";
+import { salaryPaidExpression } from "../../lib/financial-status";
+import { importRows } from "../../lib/csv-import";
 import assert from "node:assert/strict";
-import { cascadeDelete } from "../../lib/cascade-delete";
+import { rebuildLedger, cascadeDelete } from "../../lib/cascade-delete";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -11,6 +15,7 @@ import { MongoClient } from "mongodb";
 import { connectDB, disconnectDB } from "../../lib/db";
 import * as M from "../../models";
 import {
+  transaction,
   issueVoucher,
   receivePayment,
   moveBooks,
@@ -165,7 +170,7 @@ test(
           {
             voucherId: second,
             amount: 300,
-            method: "Bank",
+            method: "Bank Transfer",
             idempotencyKey: randomUUID(),
           },
           adminId,
@@ -444,6 +449,383 @@ test(
       await remove("expenseCategory", expenses._id);
       assert.equal(await M.Expense.countDocuments(), 0);
       assert.equal(await M.ExpenseCategory.countDocuments(), 0);
+      const freshClass = await M.Class.create({
+        name: "Regression",
+        sections: ["A"],
+      });
+      const freshCategory = await M.FeeCategory.create({
+        name: "Regression tuition",
+      });
+      const freshStudent = await M.Student.create({
+        rollNo: "REGRESSION",
+        name: "Fresh",
+        fatherName: "Parent",
+        classId: freshClass._id,
+        section: "A",
+        whatsappNumber: "03001234567",
+      });
+      const input = {
+        studentId: String(freshStudent._id),
+        billingMonth: 1,
+        billingYear: 2091,
+        dueDate: due,
+        discount: 0,
+        fine: 50,
+        items: [{ categoryId: String(freshCategory._id), amount: 1000 }],
+      };
+      const unpaidId = await issueVoucher(input, adminId);
+      const unpaid = await M.FeeVoucher.findById(unpaidId).orFail();
+      assert.equal(unpaid.paidAmount, 0);
+      assert.equal(unpaid.status, "Unpaid");
+      assert.equal(unpaid.netPayable, 1050);
+      assert.equal(unpaid.studentSnapshot?.section, "A");
+      const collectedId = await issueVoucher(
+        {
+          ...input,
+          billingMonth: 2,
+          initialPayment: 600,
+          paymentMethod: "JazzCash",
+        },
+        adminId,
+      );
+      assert.equal(
+        (await M.FeeVoucher.findById(collectedId).orFail()).status,
+        "Partial",
+      );
+      assert.equal(
+        (await M.Student.findById(freshStudent._id).orFail()).previousDues,
+        1500,
+      );
+      assert.equal(
+        (await M.FeePayment.findOne({ voucherId: collectedId }).orFail())
+          .method,
+        "JazzCash",
+      );
+      await transaction(async (session) => {
+        const old = await M.FeeVoucher.findById(unpaidId)
+          .session(session)
+          .orFail();
+        old.fine = 150;
+        await old.save({ session });
+        await rebuildLedger(freshStudent._id, session);
+      });
+      assert.equal(
+        (await M.Student.findById(freshStudent._id).orFail()).previousDues,
+        1600,
+      );
+      assert.equal(
+        (await M.FeeVoucher.findById(collectedId).orFail()).previousDues,
+        1150,
+      );
+      await assert.rejects(
+        issueVoucher(
+          {
+            ...input,
+            billingMonth: 3,
+            initialPayment: 999999,
+            paymentMethod: "Cash",
+          },
+          adminId,
+        ),
+        /exceeds/,
+      );
+      assert.equal(
+        await M.FeeVoucher.countDocuments({ studentId: freshStudent._id }),
+        2,
+      );
+      assert.equal(
+        (await M.Student.findById(freshStudent._id).orFail()).previousDues,
+        1600,
+      );
+      const csvStudent = {
+        rollNo: "CSV01",
+        name: "CSV Student",
+        fatherName: "CSV Parent",
+        className: "Imported class",
+        section: "Sun Light",
+        whatsappNumber: "03001234567",
+        admissionDate: "2026-12-01",
+        previousDues: "100",
+        status: "Active",
+      };
+      const imported = await importRows(
+        "students",
+        [
+          csvStudent,
+          { ...csvStudent },
+          {
+            ...csvStudent,
+            rollNo: "BAD",
+            className: "Should not exist",
+            admissionDate: "2026-02-30",
+          },
+        ],
+        adminId,
+      );
+      assert.equal(imported.imported, 1);
+      assert.equal(imported.errors.length, 2);
+      assert.equal(
+        await M.Class.countDocuments({ name: "Should not exist" }),
+        0,
+      );
+      const csvRecord = await M.Student.findOne({ rollNo: "CSV01" }).orFail();
+      assert.equal(csvRecord.whatsappNumber, "923001234567");
+      assert.equal(csvRecord.section, "Sun Light");
+      assert.deepEqual(
+        Array.from(
+          (await M.Class.findById(csvRecord.classId).orFail()).sections,
+        ),
+        ["Sun Light"],
+      );
+      const updated = await importRows(
+        "students",
+        [{ ...csvStudent, name: "Updated CSV" }],
+        adminId,
+      );
+      assert.equal(updated.imported, 1);
+      assert.equal(await M.Student.countDocuments({ rollNo: "CSV01" }), 1);
+      await issueVoucher(
+        { ...input, studentId: String(csvRecord._id) },
+        adminId,
+      );
+      const locked = await importRows(
+        "students",
+        [{ ...csvStudent, previousDues: "0" }],
+        adminId,
+      );
+      assert.equal(locked.imported, 0);
+      assert.match(locked.errors[0], /ledger managed/);
+      const staffImport = await importRows(
+        "staff",
+        [
+          {
+            id: "",
+            name: "Imported teacher",
+            designation: "Teacher",
+            whatsappNumber: "03001234567",
+            baseSalary: "2000",
+            joiningDate: "2026-12-01",
+            status: "Active",
+          },
+        ],
+        adminId,
+      );
+      assert.equal(staffImport.imported, 1);
+      const bookImport = await importRows(
+        "inventory",
+        [
+          {
+            sku: "CSV-BOOK",
+            name: "Book",
+            description: "",
+            unitCost: "10",
+            sellingPrice: "20",
+            reorderLevel: "5",
+            isActive: "true",
+          },
+        ],
+        adminId,
+      );
+      assert.equal(bookImport.imported, 1);
+      assert.equal(
+        (await M.BookInventory.findOne({ sku: "CSV-BOOK" }).orFail())
+          .stockOnHand,
+        0,
+      );
+      const expenseImport = await importRows(
+        "expenses",
+        [
+          {
+            id: "",
+            categoryName: "Imported expense",
+            amount: "250",
+            date: "2026-12-01",
+            description: "CSV expense",
+            paymentMethod: "Easypaisa",
+          },
+        ],
+        adminId,
+      );
+      assert.equal(expenseImport.imported, 1);
+      // Dropdown CRUD never rewrites historical financial data or re-adds deleted choices.
+      await manageOption({
+        kind: "financialStatuses",
+        mode: "save",
+        name: "Bank review",
+        isActive: "true",
+      });
+      const labeledId = await issueVoucher(
+        {
+          ...input,
+          billingMonth: 3,
+          statusLabel: "Bank review",
+          paymentMethod: "Cheque",
+          initialPayment: 200,
+        },
+        adminId,
+      );
+      const labeled = await M.FeeVoucher.findById(labeledId).orFail();
+      assert.equal(labeled.statusLabel, "Bank review");
+      assert.equal(labeled.status, "Partial");
+      assert.equal(labeled.paidAmount, 200);
+      assert.equal(labeled.paymentMethod, "Cheque");
+      await assert.rejects(
+        issueVoucher(
+          { ...input, billingMonth: 4, statusLabel: "Paid", initialPayment: 0 },
+          adminId,
+        ),
+        /does not match/,
+      );
+      assert.equal(
+        await M.FeeVoucher.countDocuments({ studentId: freshStudent._id }),
+        3,
+      );
+      await manageOption({
+        kind: "financialStatuses",
+        mode: "save",
+        oldName: "Bank review",
+        name: "Awaiting clearance",
+        isActive: "false",
+      });
+      assert.ok(
+        !(await configuredOptions("financialStatuses")).some(
+          (o) => o.value === "Awaiting clearance",
+        ),
+      );
+      assert.ok(
+        (await configuredOptions("financialStatuses", "Bank review")).some(
+          (o) => o.value === "Bank review",
+        ),
+      );
+      assert.equal(
+        (await M.FeeVoucher.findById(labeledId).orFail()).statusLabel,
+        "Bank review",
+      );
+      await manageOption({
+        kind: "paymentMethods",
+        mode: "delete",
+        oldName: "Cheque",
+      });
+      await manageOption({
+        kind: "studentStatuses",
+        mode: "save",
+        name: "Alumni",
+        isActive: "true",
+      });
+      assert.ok(
+        !(await configuredOptions("paymentMethods")).some(
+          (o) => o.value === "Cheque",
+        ),
+      );
+      await assert.rejects(
+        assertConfigured("paymentMethods", "Cheque"),
+        /enabled/,
+      );
+      await assertConfigured("paymentMethods", "Cheque", "Cheque");
+      assert.equal(
+        (await M.FeeVoucher.findById(labeledId).orFail()).paymentMethod,
+        "Cheque",
+      );
+      await assert.rejects(
+        manageOption({
+          kind: "paymentMethods",
+          mode: "save",
+          name: "cash",
+          isActive: "true",
+        }),
+        /already exists/,
+      );
+      await manageOption({
+        kind: "sections",
+        classId: String(freshClass._id),
+        mode: "save",
+        oldName: "A",
+        name: "Alpha",
+        isActive: "true",
+      });
+      assert.equal(
+        (await M.Student.findById(freshStudent._id).orFail()).section,
+        "Alpha",
+      );
+      assert.equal(
+        (await M.FeeVoucher.findById(unpaidId).orFail()).studentSnapshot
+          ?.section,
+        "A",
+      );
+      await manageOption({
+        kind: "sections",
+        classId: String(freshClass._id),
+        mode: "save",
+        oldName: "Alpha",
+        name: "Alpha",
+        isActive: "false",
+      });
+      assert.ok(
+        (
+          await M.Class.findById(freshClass._id).orFail()
+        ).inactiveSections.includes("Alpha"),
+      );
+      await manageOption({
+        kind: "sections",
+        classId: String(freshClass._id),
+        mode: "delete",
+        oldName: "Alpha",
+      });
+      assert.equal(
+        (await M.Student.findById(freshStudent._id).orFail()).section,
+        "Alpha",
+      );
+      const csvStaff = await M.Staff.findOne({
+        name: "Imported teacher",
+      }).orFail();
+      const partialSalary = await generateSalary(
+        {
+          staffId: String(csvStaff._id),
+          billingMonth: 3,
+          billingYear: 2091,
+          bonus: 0,
+          deductions: 0,
+          status: "Partial",
+          paidAmount: 500,
+          paymentMethod: "Cash",
+          paymentDate: today(),
+        },
+        adminId,
+      );
+      assert.equal(
+        (await M.SalaryRecord.findById(partialSalary).orFail()).status,
+        "Partial",
+      );
+      assert.equal(
+        (await M.SalaryRecord.findById(partialSalary).orFail()).paidAmount,
+        500,
+      );
+      const salaryTotal = await M.SalaryRecord.aggregate([
+        {
+          $match: {
+            _id: (await M.SalaryRecord.findById(partialSalary).orFail())._id,
+          },
+        },
+        { $group: { _id: null, total: { $sum: salaryPaidExpression } } },
+      ]);
+      assert.equal(salaryTotal[0].total, 500);
+      await assert.rejects(
+        generateSalary(
+          {
+            staffId: String(csvStaff._id),
+            billingMonth: 4,
+            billingYear: 2091,
+            bonus: 0,
+            deductions: 0,
+            status: "Partial",
+            paidAmount: 2000,
+            paymentMethod: "Cash",
+            paymentDate: today(),
+          },
+          adminId,
+        ),
+        /does not match/,
+      );
     } finally {
       await disconnectDB();
       await direct.close();

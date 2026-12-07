@@ -1,3 +1,4 @@
+import { displayStatus, salaryPaid } from "./financial-status";
 import { normalizeWhatsAppNumber, isWhatsAppNumber } from "./phone";
 import { formatMoney } from "./utils";
 export function whatsappLink(number: string, message: string) {
@@ -12,11 +13,17 @@ type FeeMessage = {
     fatherName: string;
     rollNo: string;
     className: string;
+    section?: string;
   };
   billingMonth: number;
   billingYear: number;
   items: { categoryName: string; amount: number }[];
   previousDues: number;
+  fine?: number;
+  dueDate?: Date;
+  status?: string;
+  statusLabel?: string;
+  paymentMethod?: string;
   creditApplied?: number;
   discount: number;
   netPayable: number;
@@ -31,12 +38,24 @@ export function feeMessage(school: string, voucher: FeeMessage) {
     voucher.voucherNo,
     `Student: ${s.name}`,
     `Father: ${s.fatherName}`,
-    `Roll No: ${s.rollNo} | Class: ${s.className}`,
+    `Roll No: ${s.rollNo} | Class: ${s.className} ${s.section ?? ""}`,
     `Billing: ${voucher.billingMonth}/${voucher.billingYear}`,
     "",
     ...voucher.items.map((i) => `${i.categoryName}: ${formatMoney(i.amount)}`),
     `Previous dues: ${formatMoney(voucher.previousDues)}`,
     `Credit applied: ${formatMoney(voucher.creditApplied ?? 0)}`,
+    `Payment method: ${voucher.paymentMethod ?? "Cash"}`,
+    `Fine: ${formatMoney(voucher.fine ?? 0)}`,
+    ...(voucher.status
+      ? [
+          `Status: ${displayStatus({ ...voucher, status: voucher.status ?? "Unpaid" })}`,
+        ]
+      : []),
+    ...(voucher.dueDate
+      ? [
+          `Due date: ${voucher.dueDate.toLocaleDateString("en-GB", { timeZone: "Asia/Karachi" })}`,
+        ]
+      : []),
     `Discount: ${formatMoney(voucher.discount)}`,
     `Total payable: ${formatMoney(voucher.netPayable)}`,
     `Paid / settled: ${formatMoney(voucher.paidAmount)}`,
@@ -53,6 +72,9 @@ type SalaryMessage = {
   deductions: number;
   netSalary: number;
   status: string;
+  statusLabel?: string;
+  paidAmount?: number | null;
+  paymentMethod?: string;
 };
 export function salaryMessage(school: string, salary: SalaryMessage) {
   return [
@@ -65,7 +87,8 @@ export function salaryMessage(school: string, salary: SalaryMessage) {
     `Bonus: ${formatMoney(salary.bonus)}`,
     `Deductions: ${formatMoney(salary.deductions)}`,
     `Net salary: ${formatMoney(salary.netSalary)}`,
-    `Net salary paid: ${formatMoney(salary.status === "Paid" ? salary.netSalary : 0)}`,
-    `Status: ${salary.status}`,
+    `Net salary paid: ${formatMoney(salaryPaid(salary))}`,
+    `Status: ${displayStatus(salary)}`,
+    `Payment method: ${salary.paymentMethod ?? "Cash"}`,
   ].join("\n");
 }

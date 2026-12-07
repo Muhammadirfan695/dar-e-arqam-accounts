@@ -138,3 +138,69 @@ test("expenses require a positive amount and book issues require a student", asy
   movement.quantity = 1.5;
   await assert.rejects(movement.validate());
 });
+
+test("fine is additive, legacy vouchers default to zero, and unpaid is preserved until receipt", async () => {
+  const doc = voucher();
+  doc.paidAmount = 0;
+  await doc.validate();
+  assert.equal(doc.fine, 0);
+  assert.equal(doc.status, "Unpaid");
+  doc.fine = 75.5;
+  await doc.validate();
+  assert.equal(doc.netPayable, 1675.5);
+  assert.equal(doc.remainingBalance, 1675.5);
+  doc.paidAmount = 25.5;
+  await doc.validate();
+  assert.equal(doc.status, "Partial");
+  assert.equal(doc.remainingBalance, 1650);
+});
+test("existing students without sections and custom statuses remain valid", async () => {
+  const doc = new Student({
+    rollNo: "LEGACY",
+    name: "Student",
+    fatherName: "Parent",
+    classId: id(),
+    whatsappNumber: "03001234567",
+    status: "Free / Scholarship",
+  });
+  await doc.validate();
+  assert.equal(doc.section, "");
+  assert.equal(doc.previousDues, 0);
+});
+
+test("partial salary has a real paid amount and requires its payment date", async () => {
+  const doc = new SalaryRecord({
+    staffId: id(),
+    staffSnapshot: { name: "Teacher", designation: "Teacher" },
+    billingMonth: 1,
+    billingYear: 2027,
+    baseSalary: 1000,
+    bonus: 0,
+    deductions: 0,
+    paidAmount: 250,
+    statusLabel: "Bank processing",
+    createdBy: id(),
+  });
+  await assert.rejects(doc.validate(), /payment date/);
+  doc.paymentDate = new Date();
+  await doc.validate();
+  assert.equal(doc.status, "Partial");
+  assert.equal(doc.statusLabel, "Bank processing");
+  doc.paidAmount = 1001;
+  await assert.rejects(doc.validate(), /exceed/);
+});
+test("custom voucher labels preserve computed balances and legacy expenses remain paid", async () => {
+  const v = voucher();
+  v.statusLabel = "Under review";
+  await v.validate();
+  assert.equal(v.status, "Partial");
+  assert.equal(v.statusLabel, "Under review");
+  const expense = new Expense({
+    categoryId: id(),
+    categoryName: "General",
+    amount: 50,
+    createdBy: id(),
+  });
+  await expense.validate();
+  assert.equal(expense.status, "Paid");
+});

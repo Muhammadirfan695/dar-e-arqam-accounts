@@ -130,3 +130,20 @@ npm run build
 Verified in this implementation: TypeScript, 11 unit tests, 2 integration tests, production build, protected-route HTTP smoke checks, and desktop/mobile browser workflows for login/logout, student creation/search, voucher issuance, partial payments, salary payment, inventory purchase/issue, clipboard copy, and dashboard totals. Print styles and slip contents are implemented; physical printer output and a live Vercel deployment were not exercised.
 
 References: [Next.js authentication](https://nextjs.org/docs/app/guides/authentication), [Server Action authorization](https://nextjs.org/docs/app/getting-started/mutating-data), [Mongoose connections](https://mongoosejs.com/docs/connections.html).
+
+
+## Challans, sections and CSV workflows
+
+- Fee vouchers issue with no payment by default. Choose **Collect payment now** only for money received at issuance; otherwise print the three-copy landscape A4 challan and use **Update Payment** later. Fines are explicit charges, and historical edits recalculate carried-forward balances and available credits transactionally.
+- Configure bank details, challan notes, student/staff statuses, and payment methods in **Settings**. The dedicated **Statuses & payment methods** section has Add, Save, Active/Inactive, and Delete controls. Defaults include Cheque, scholarship/suspended student statuses, On Leave, fee/salary Partial, and expense Pending. Existing records retain historical values, including deleted options. Edit a class to manage its sections; renaming updates current students but preserves issued challan snapshots. Students without a section remain supported.
+- Student counts on the dashboard and student list include all statuses. Click a class or section count to filter the student list.
+- Use **Download Sample CSV Template**, then **Import CSV**. Imports accept UTF-8 CSV up to 2 MB / 1,000 rows and report row errors. Students update by roll number, inventory by SKU, and staff/expenses by exported ID (blank ID inserts). Student imports create missing classes/sections, normalize mobile numbers, and refuse changes to ledger-managed dues.
+- Inventory exports include stock on hand for reporting; CSV imports update item details only. Record purchases/issues/returns through stock movements. Expense amounts tied to stock purchases remain protected while other expense details can be edited.
+- Export filtered or all students, staff, expenses, inventory, fee vouchers, and salaries. Exports quote CSV cells and neutralize spreadsheet formulas.
+- New schema fields have defaults and historical values remain readable; no Atlas migration or record rewrite is required. Database integration tests use isolated local databases.
+
+### Dynamic financial status behavior
+
+Fee and salary forms offer configured status labels and payment methods on create and edit, with fee payment forms using the same lists. Standard Paid/Partial/Unpaid labels must match recorded amounts; custom labels are stored separately from the calculated balance status. A zero-payable fee voucher is settled without a receipt. Partial salaries store an explicit paid amount; legacy Paid salaries with no new amount field retain their full paid value. Pending/custom expense statuses are excluded from cash outflow until marked Paid; legacy expenses without a status remain Paid.
+
+The shared CSV toolbar uses outlined export/template buttons, a custom filename picker, an import spinner, and per-module instructions. Historical options remain available in filters even after deletion from Settings. Restart the development server after schema updates so Mongoose reloads its cached model definitions.

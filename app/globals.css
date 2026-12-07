@@ -768,3 +768,245 @@ details[open] summary {
     display: none !important;
   }
 }
+
+/* Wrapping actions and shrinkable content prevent desktop edge clipping. */
+.page-title {
+  flex-wrap: wrap;
+  gap: 1rem;
+  min-width: 0;
+}
+main,
+.panel,
+.field {
+  min-width: 0;
+}
+.challan-sheet {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  background: white;
+  padding: 12px;
+}
+.challan-copy {
+  border: 1px solid #333;
+  padding: 12px;
+  font-size: 12px;
+  color: #111;
+  overflow-wrap: anywhere;
+}
+.challan-copy header {
+  text-align: center;
+}
+.challan-copy header img {
+  height: 55px;
+  width: 85px;
+  object-fit: contain;
+  margin: auto;
+}
+.challan-copy h2 {
+  font-size: 16px;
+  margin: 5px 0;
+}
+.challan-copy p {
+  margin: 4px 0;
+}
+.challan-copy table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  margin-top: 8px;
+}
+.challan-copy th,
+.challan-copy td {
+  border: 1px solid #555;
+  padding: 4px;
+  white-space: normal;
+  font-size: inherit;
+}
+.challan-copy td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.challan-copy footer > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 25px 0 15px;
+}
+.challan-copy footer span {
+  text-align: center;
+}
+@media screen and (max-width: 900px) {
+  .challan-sheet {
+    grid-template-columns: 1fr;
+  }
+}
+@media print {
+  @page challan {
+    size: A4 landscape;
+    margin: 8mm;
+  }
+  .challan-sheet {
+    page: challan;
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5mm;
+    padding: 0;
+    width: 100%;
+  }
+  .challan-copy {
+    padding: 3mm;
+    font-size: 9pt;
+    break-inside: avoid;
+  }
+  .challan-copy th,
+  .challan-copy td {
+    padding: 1mm;
+  }
+  .challan-copy header img {
+    height: 14mm;
+  }
+  .challan-copy h2 {
+    font-size: 12pt;
+  }
+}
+
+/* Shared controls must shrink inside the fixed-sidebar workspace. */
+.workspace {
+  min-width: 0;
+  flex: 1 1 0%;
+  overflow-x: hidden;
+}
+.main-content,
+.panel,
+.form-grid,
+.filters {
+  min-width: 0;
+  max-width: 100%;
+}
+.filters {
+  flex-wrap: wrap;
+}
+.filters > .field {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.control {
+  min-width: 0;
+  max-width: 100%;
+}
+.panel p,
+.notice,
+.field,
+.page-title {
+  overflow-wrap: anywhere;
+}
+.csv-card {
+  padding: 20px;
+}
+.csv-heading,
+.csv-import,
+.csv-actions,
+.csv-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+.csv-heading {
+  justify-content: space-between;
+  gap: 16px;
+}
+.csv-heading-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 250px;
+}
+.csv-heading-label > svg {
+  width: 22px;
+  height: 22px;
+  color: #16644f;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.csv-heading h2 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+.csv-heading .muted {
+  font-size: 0.8rem;
+}
+.csv-actions a,
+.csv-import a,
+.csv-import button {
+  flex: none;
+  max-width: 100%;
+  white-space: normal;
+}
+.csv-card svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.csv-import {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.csv-picker {
+  flex: 1 1 270px;
+  padding: 8px;
+  background: #f8fafb;
+  border: 1px dashed #cbd5e1;
+  border-radius: 9px;
+}
+.csv-filename {
+  flex: 1 1 100px;
+  min-width: 0;
+  font-size: 0.8rem;
+  color: #64748b;
+  overflow-wrap: anywhere;
+}
+.csv-help {
+  margin: 12px 0 0;
+  color: #667780;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+.csv-result {
+  margin-top: 12px;
+  padding: 12px;
+  background: #f0f7f4;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.option-list {
+  display: grid;
+  gap: 12px;
+}
+.option-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  min-width: 0;
+}
+.option-row > .field {
+  flex: 1 1 180px;
+}
+.option-row > .col-span-full {
+  flex: 0 1 auto;
+}
+@media print {
+  .workspace {
+    overflow: visible;
+  }
+}

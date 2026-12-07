@@ -1,3 +1,10 @@
+import { configuredOptions } from "@/lib/options";
+import {
+  displayStatus,
+  statusFilter,
+  salaryPaid,
+} from "@/lib/financial-status";
+import { CSVTools } from "@/components/csv-tools";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { SalaryRecord } from "@/models";
@@ -32,7 +39,15 @@ export default async function Salaries({
   const filter: Record<string, unknown> = {
     ...monthFilter(p),
     ...(r ? { "staffSnapshot.name": r } : {}),
-    ...(["Paid", "Unpaid"].includes(status) ? { status } : {}),
+    ...statusFilter(status),
+    ...(scalar(p, "method")
+      ? {
+          paymentMethod:
+            scalar(p, "method") === "Cash"
+              ? { $in: ["Cash", null] }
+              : scalar(p, "method"),
+        }
+      : {}),
   };
   const [docs, total] = await Promise.all([
     SalaryRecord.find(filter)
@@ -49,14 +64,20 @@ export default async function Salaries({
         subtitle="A clear record of pay, bonuses and deductions."
         action={<NewLink href="/salaries/new">Generate salary</NewLink>}
       />
+      <CSVTools kind="salaries" />
       <Panel>
         <Filters
           month
           selects={[
             {
+              name: "method",
+              label: "Payment method",
+              options: await configuredOptions("paymentMethods", "", true),
+            },
+            {
               name: "status",
               label: "Status",
-              options: ["Paid", "Unpaid"].map((v) => ({ value: v, label: v })),
+              options: await configuredOptions("financialStatuses", "", true),
             },
           ]}
         />
@@ -68,7 +89,9 @@ export default async function Salaries({
             "Bonus",
             "Deductions",
             "Net salary",
+            "Paid amount",
             "Status",
+            "Payment method",
             "Actions",
           ]}
           empty={!docs.length}
@@ -86,9 +109,11 @@ export default async function Salaries({
               <td>{formatMoney(d.bonus)}</td>
               <td>{formatMoney(d.deductions)}</td>
               <td>{formatMoney(d.netSalary)}</td>
+              <td>{formatMoney(salaryPaid(d))}</td>
               <td>
-                <Badge value={d.status} />
+                <Badge value={displayStatus(d)} />
               </td>
+              <td>{d.paymentMethod ?? "Cash"}</td>
               <td>
                 <Link href={`/salaries/${d._id}`}>Pay / Print / WhatsApp</Link>
                 <DeleteButton entity="salary" id={String(d._id)} />

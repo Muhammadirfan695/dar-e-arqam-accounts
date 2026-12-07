@@ -23,12 +23,20 @@ const schema = new Schema(
     netSalary: money,
     status: {
       type: String,
-      enum: ["Paid", "Unpaid"],
+      enum: ["Paid", "Unpaid", "Partial"],
       default: "Unpaid",
       required: true,
     },
+    statusLabel: { type: String, trim: true, default: "", maxlength: 200 },
+    paidAmount: { ...money, required: false, default: undefined },
     paymentDate: { type: Date, default: null },
     notes,
+    paymentMethod: {
+      type: String,
+      trim: true,
+      default: "Cash",
+      maxlength: 200,
+    },
     createdBy: ref("Admin"),
   },
   schemaOptions,
@@ -40,7 +48,19 @@ schema.pre("validate", function () {
       "deductions",
       "Deductions cannot exceed base salary plus bonus.",
     );
-  if (this.status === "Paid" && !this.paymentDate)
+  if (this.status === "Partial" && this.paidAmount == null)
+    this.invalidate("paidAmount", "Partial salary requires an amount paid.");
+  if (this.paidAmount != null) {
+    if (this.paidAmount > this.netSalary)
+      this.invalidate("paidAmount", "Payment cannot exceed net salary.");
+    this.status =
+      this.paidAmount === 0
+        ? "Unpaid"
+        : this.paidAmount === this.netSalary
+          ? "Paid"
+          : "Partial";
+  }
+  if (["Paid", "Partial"].includes(this.status) && !this.paymentDate)
     this.invalidate("paymentDate", "Paid salary requires a payment date.");
   if (this.status === "Unpaid" && this.paymentDate)
     this.invalidate("paymentDate", "Unpaid salary cannot have a payment date.");

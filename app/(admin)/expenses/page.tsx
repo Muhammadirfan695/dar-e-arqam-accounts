@@ -1,3 +1,6 @@
+import { CSVTools } from "@/components/csv-tools";
+import { configuredOptions } from "@/lib/options";
+import { ConfiguredSelect } from "@/components/configured-select";
 import Link from "next/link";
 import { Types } from "mongoose";
 import { requireAdmin } from "@/lib/auth";
@@ -28,6 +31,22 @@ export default async function Expenses({
     range = dateRange(p),
     edit = scalar(p, "edit");
   const filter = {
+    ...(scalar(p, "status")
+      ? {
+          status:
+            scalar(p, "status") === "Paid"
+              ? { $in: ["Paid", null] }
+              : scalar(p, "status"),
+        }
+      : {}),
+    ...(scalar(p, "method")
+      ? {
+          paymentMethod:
+            scalar(p, "method") === "Cash"
+              ? { $in: ["Cash", null] }
+              : scalar(p, "method"),
+        }
+      : {}),
     ...(r ? { $or: [{ description: r }, { categoryName: r }] } : {}),
     ...(objectId.safeParse(category).success
       ? { categoryId: new Types.ObjectId(category) }
@@ -54,6 +73,7 @@ export default async function Expenses({
         title="School expenses"
         subtitle="Track spending with a clear, categorized record."
       />
+      <CSVTools kind="expenses" />
       <Panel title={d ? "Edit expense" : "Add expense"}>
         <ActionForm
           key={edit}
@@ -61,12 +81,24 @@ export default async function Expenses({
           id={d ? String(d._id) : undefined}
           goTo="/expenses"
         >
+          <ConfiguredSelect
+            kind="expenseStatuses"
+            name="status"
+            label="Status"
+            value={d?.status ?? (d ? "Paid" : "")}
+          />
+          <p className="muted col-span-full">
+            Only Paid expenses count as cash outflow. Pending and custom
+            statuses remain outside paid totals.
+          </p>
           <Select
             label="Expense category"
             name="categoryId"
             value={d ? String(d.categoryId) : undefined}
             options={categories
-              .filter((c) => c.isActive)
+              .filter(
+                (c) => c.isActive || String(d?.categoryId) === String(c._id),
+              )
               .map((c) => ({ value: String(c._id), label: c.name }))}
           />
           <Field
@@ -90,6 +122,12 @@ export default async function Expenses({
                 : today()
             }
           />
+          <ConfiguredSelect
+            kind="paymentMethods"
+            name="paymentMethod"
+            label="Payment method"
+            value={d?.paymentMethod ?? (d ? "Cash" : "")}
+          />
           <Notes
             label="Description"
             name="description"
@@ -101,6 +139,16 @@ export default async function Expenses({
         <Filters
           dates
           selects={[
+            {
+              name: "status",
+              label: "Status",
+              options: await configuredOptions("expenseStatuses", "", true),
+            },
+            {
+              name: "method",
+              label: "Payment method",
+              options: await configuredOptions("paymentMethods", "", true),
+            },
             {
               name: "category",
               label: "Category",
@@ -116,7 +164,15 @@ export default async function Expenses({
           <strong>{formatMoney(sums[0]?.total ?? 0)}</strong>
         </p>
         <Table
-          headers={["Date", "Category", "Description", "Amount", "Actions"]}
+          headers={[
+            "Date",
+            "Category",
+            "Description",
+            "Amount",
+            "Status",
+            "Payment method",
+            "Actions",
+          ]}
           empty={!docs.length}
         >
           {docs.map((e) => (
@@ -125,6 +181,8 @@ export default async function Expenses({
               <td>{e.categoryName}</td>
               <td>{e.description}</td>
               <td>{formatMoney(e.amount)}</td>
+              <td>{e.status ?? "Paid"}</td>
+              <td>{e.paymentMethod ?? "Cash"}</td>
               <td>
                 <Link href={`/expenses?edit=${e._id}`}>Edit</Link>
                 <DeleteButton entity="expense" id={String(e._id)} />

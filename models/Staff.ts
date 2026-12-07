@@ -16,7 +16,8 @@ const schema = new Schema(
     joiningDate: { type: Date, required: true, default: Date.now },
     status: {
       type: String,
-      enum: ["Active", "Inactive"],
+      trim: true,
+      maxlength: 200,
       default: "Active",
       required: true,
     },

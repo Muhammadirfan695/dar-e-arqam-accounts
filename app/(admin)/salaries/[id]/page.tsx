@@ -1,9 +1,14 @@
+import { SalaryEdit } from "@/components/salary-edit";
+import { configuredOptions } from "@/lib/options";
+import { displayStatus, salaryPaid } from "@/lib/financial-status";
+import { inputDate } from "@/lib/dates";
+import { ConfiguredSelect } from "@/components/configured-select";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { SalaryRecord, SchoolSettings, Staff } from "@/models";
 import { Banner, PageTitle, Panel, Table } from "@/components/common";
 import { ActionForm, DeleteButton } from "@/components/forms";
-import { Field } from "@/components/fields";
+import { Field, Select, Notes } from "@/components/fields";
 import { Share } from "@/components/share";
 import { dateText, formatMoney, today } from "@/lib/utils";
 import { salaryMessage, whatsappLink } from "@/lib/whatsapp";
@@ -29,6 +34,37 @@ export default async function SalaryDetail({
   return (
     <>
       <div className="no-print">
+        <SalaryEdit
+          key={JSON.stringify([
+            s.baseSalary,
+            s.bonus,
+            s.deductions,
+            s.status,
+            s.statusLabel,
+            s.paidAmount,
+            s.paymentMethod,
+            s.paymentDate,
+            s.notes,
+          ])}
+          id={id}
+          baseSalary={s.baseSalary}
+          bonus={s.bonus}
+          deductions={s.deductions}
+          status={displayStatus(s)}
+          method={s.paymentMethod ?? "Cash"}
+          paidAmount={salaryPaid(s)}
+          paymentDate={s.paymentDate ? inputDate(s.paymentDate) : ""}
+          notes={s.notes ?? ""}
+          statuses={await configuredOptions(
+            "financialStatuses",
+            displayStatus(s),
+          )}
+          methods={await configuredOptions(
+            "paymentMethods",
+            s.paymentMethod ?? "Cash",
+          )}
+        />
+
         <PageTitle
           title="Salary slip"
           subtitle={`${s.staffSnapshot.name} · ${s.billingMonth}/${s.billingYear}`}
@@ -41,13 +77,19 @@ export default async function SalaryDetail({
           />
           <DeleteButton entity="salary" id={id} goTo="/salaries" />
         </div>
-        {s.status === "Unpaid" && (
+        {s.status !== "Paid" && (
           <Panel title="Mark salary paid">
             <ActionForm
               operation="paySalary"
               id={id}
               label="Record salary payment"
             >
+              <ConfiguredSelect
+                kind="paymentMethods"
+                name="paymentMethod"
+                label="Payment method"
+                value={s.paymentMethod ?? "Cash"}
+              />
               <Field
                 label="Payment date"
                 name="paymentDate"
@@ -76,7 +118,8 @@ export default async function SalaryDetail({
           <p>
             Month: {s.billingMonth}/{s.billingYear}
           </p>
-          <p>Status: {s.status}</p>
+          <p>Status: {displayStatus(s)}</p>
+          <p>Payment method: {s.paymentMethod ?? "Cash"}</p>
           <p>
             Payment date: {s.paymentDate ? dateText(s.paymentDate) : "Not paid"}
           </p>
@@ -87,7 +130,8 @@ export default async function SalaryDetail({
             ["Bonus", s.bonus],
             ["Deductions", s.deductions],
             ["Net salary", s.netSalary],
-            ["Amount paid", s.status === "Paid" ? s.netSalary : 0],
+            ["Amount paid", salaryPaid(s)],
+            ["Remaining", Math.max(0, s.netSalary - salaryPaid(s))],
           ].map(([label, value]) => (
             <tr key={String(label)}>
               <td>{label}</td>

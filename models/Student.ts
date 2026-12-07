@@ -14,6 +14,7 @@ const schema = new Schema(
     name: requiredText,
     fatherName: requiredText,
     classId: ref("Class"),
+    section: { type: String, trim: true, default: "", maxlength: 200 },
     whatsappNumber: phone,
     admissionDate: { type: Date, required: true, default: Date.now },
     // Opening balance is immutable after ledger activation in the future actions layer.
@@ -23,7 +24,8 @@ const schema = new Schema(
     creditBalance: money,
     status: {
       type: String,
-      enum: ["Active", "Left"],
+      trim: true,
+      maxlength: 200,
       default: "Active",
       required: true,
     },

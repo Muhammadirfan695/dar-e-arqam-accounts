@@ -37,6 +37,7 @@ export function Filters({
     if (value) next.set(name, value);
     else next.delete(name);
     next.delete("page");
+    if (name === "class") next.delete("section");
     start(() => router.replace(`${path}?${next}`));
   }
   return (

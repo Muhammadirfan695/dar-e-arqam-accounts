@@ -10,7 +10,7 @@ export async function searchPeople(kind: "student" | "staff", search: string) {
   const query = z.string().trim().max(100).parse(search);
   const regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
   if (kind === "staff") {
-    const docs = await Staff.find({ status: "Active", name: regex })
+    const docs = await Staff.find({ status: { $ne: "Inactive" }, name: regex })
       .sort({ name: 1 })
       .limit(20)
       .lean();
@@ -23,7 +23,7 @@ export async function searchPeople(kind: "student" | "staff", search: string) {
     }));
   }
   const docs = await Student.find({
-    status: "Active",
+    status: { $ne: "Left" },
     $or: [{ name: regex }, { rollNo: regex }, { whatsappNumber: regex }],
   })
     .sort({ name: 1 })

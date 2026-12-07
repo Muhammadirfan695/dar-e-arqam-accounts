@@ -19,7 +19,8 @@ const schema = new Schema(
     paymentDate: { type: Date, required: true, default: Date.now },
     method: {
       type: String,
-      enum: ["Cash", "Bank", "Other"],
+      trim: true,
+      maxlength: 200,
       default: "Cash",
       required: true,
     },

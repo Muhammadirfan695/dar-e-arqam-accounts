@@ -1,3 +1,5 @@
+import { salaryPaidExpression } from "@/lib/financial-status";
+import { StudentCounts } from "@/components/student-counts";
 import { schoolMonthRange } from "@/lib/dates";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
@@ -30,11 +32,16 @@ export default async function Dashboard({
         { $group: { _id: null, total: { $sum: "$amount" } } },
       ]),
       SalaryRecord.aggregate<{ total: number }>([
-        { $match: { status: "Paid", ...(all ? {} : { paymentDate: range }) } },
-        { $group: { _id: null, total: { $sum: "$netSalary" } } },
+        { $match: { ...(all ? {} : { paymentDate: range }) } },
+        { $group: { _id: null, total: { $sum: salaryPaidExpression } } },
       ]),
       Expense.aggregate<{ total: number }>([
-        { $match: all ? {} : { date: range } },
+        {
+          $match: {
+            status: { $in: ["Paid", null] },
+            ...(all ? {} : { date: range }),
+          },
+        },
         { $group: { _id: null, total: { $sum: "$amount" } } },
       ]),
       Student.aggregate<{ total: number }>([
@@ -76,7 +83,12 @@ export default async function Dashboard({
       },
     ]),
     Expense.aggregate<{ _id: string; total: number }>([
-      { $match: { date: { $gte: chartStart, $lt: end } } },
+      {
+        $match: {
+          status: { $in: ["Paid", null] },
+          date: { $gte: chartStart, $lt: end },
+        },
+      },
       {
         $group: {
           _id: {
@@ -92,7 +104,7 @@ export default async function Dashboard({
     ]),
     SalaryRecord.aggregate<{ _id: string; total: number }>([
       {
-        $match: { status: "Paid", paymentDate: { $gte: chartStart, $lt: end } },
+        $match: { paymentDate: { $gte: chartStart, $lt: end } },
       },
       {
         $group: {
@@ -103,7 +115,7 @@ export default async function Dashboard({
               timezone: "Asia/Karachi",
             },
           },
-          total: { $sum: "$netSalary" },
+          total: { $sum: salaryPaidExpression },
         },
       },
     ]),
@@ -128,6 +140,7 @@ export default async function Dashboard({
   const max = Math.max(1, ...chart.flatMap((c) => [c.income, c.out]));
   return (
     <>
+      <StudentCounts />
       <PageTitle
         title="School overview"
         subtitle={`A clear picture of your school’s finances. ${studentCount} active students.`}

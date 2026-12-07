@@ -29,6 +29,7 @@ const schema = new Schema(
       fatherName: requiredText,
       rollNo: requiredText,
       className: requiredText,
+      section: { type: String, default: "" },
     },
     billingMonth: month,
     billingYear: year,
@@ -50,6 +51,7 @@ const schema = new Schema(
     receiptBaseline: money,
     creditApplied: money,
     discount: money,
+    fine: money,
     netPayable: money,
     paidAmount: money,
     remainingBalance: money,
@@ -58,6 +60,13 @@ const schema = new Schema(
       enum: ["Unpaid", "Partial", "Paid"],
       default: "Unpaid",
       required: true,
+    },
+    statusLabel: { type: String, trim: true, default: "", maxlength: 200 },
+    paymentMethod: {
+      type: String,
+      trim: true,
+      default: "Cash",
+      maxlength: 200,
     },
     notes,
     createdBy: ref("Admin"),
@@ -72,7 +81,11 @@ schema.pre("validate", function () {
   if (this.discount > this.currentTotal)
     this.invalidate("discount", "Discount cannot exceed current charges.");
   this.netPayable = roundMoney(
-    this.currentTotal + this.previousDues - this.discount - this.creditApplied,
+    this.currentTotal +
+      (this.fine ?? 0) +
+      this.previousDues -
+      this.discount -
+      this.creditApplied,
   );
   if (this.paidAmount > this.netPayable)
     this.invalidate("paidAmount", "Payment cannot exceed net payable.");

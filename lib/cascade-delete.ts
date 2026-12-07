@@ -36,7 +36,7 @@ const deleteInput = z.object({
 });
 
 /** Replay surviving charges/receipts after a historical deletion. Credits are never discarded. */
-async function rebuildLedger(
+export async function rebuildLedger(
   studentId: Types.ObjectId,
   session: ClientSession,
 ) {
@@ -62,7 +62,11 @@ async function rebuildLedger(
         )
         .reduce((sum, p) => sum + p.amount, 0),
     );
-    const current = roundMoney(voucher.currentTotal - voucher.discount);
+    const current = roundMoney(
+      voucher.items.reduce((sum, item) => sum + item.amount, 0) +
+        (voucher.fine ?? 0) -
+        voucher.discount,
+    );
     const balanceAtIssue = roundMoney(charges - before);
     voucher.previousDues = Math.max(0, balanceAtIssue);
     voucher.creditApplied = Math.min(current, Math.max(0, -balanceAtIssue));

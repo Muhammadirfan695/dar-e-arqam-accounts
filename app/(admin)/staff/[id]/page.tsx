@@ -1,3 +1,4 @@
+import { ConfiguredSelect } from "@/components/configured-select";
 import { inputDate } from "@/lib/dates";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
@@ -54,14 +55,11 @@ export default async function StaffEdit({
             type="date"
             value={d ? inputDate(d.joiningDate) : today()}
           />
-          <Select
+          <ConfiguredSelect
+            kind="staffStatuses"
             name="status"
             label="Status"
-            value={d?.status ?? "Active"}
-            options={["Active", "Inactive"].map((v) => ({
-              value: v,
-              label: v,
-            }))}
+            value={d?.status ?? ""}
           />
         </ActionForm>
       </Panel>

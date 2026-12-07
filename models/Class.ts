@@ -4,6 +4,8 @@ import { money, registeredModel, requiredText, schemaOptions } from "./shared";
 const schema = new Schema(
   {
     name: requiredText,
+    sections: { type: [String], default: [] },
+    inactiveSections: { type: [String], default: [] },
     defaultMonthlyFee: money,
     sortOrder: {
       type: Number,

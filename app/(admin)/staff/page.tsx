@@ -1,3 +1,5 @@
+import { configuredOptions } from "@/lib/options";
+import { CSVTools } from "@/components/csv-tools";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { Staff } from "@/models";
@@ -32,7 +34,7 @@ export default async function StaffPage({
     ...(r
       ? { $or: [{ name: r }, { designation: r }, { whatsappNumber: r }] }
       : {}),
-    ...(["Active", "Inactive"].includes(status) ? { status } : {}),
+    ...(status ? { status } : {}),
   };
   const [docs, total] = await Promise.all([
     Staff.find(filter)
@@ -49,16 +51,14 @@ export default async function StaffPage({
         subtitle="The people behind every school day."
         action={<NewLink href="/staff/new">Add staff member</NewLink>}
       />
+      <CSVTools kind="staff" />
       <Panel>
         <Filters
           selects={[
             {
               name: "status",
               label: "Status",
-              options: ["Active", "Inactive"].map((v) => ({
-                value: v,
-                label: v,
-              })),
+              options: await configuredOptions("staffStatuses", "", true),
             },
           ]}
         />

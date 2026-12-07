@@ -1,4 +1,5 @@
 "use client";
+import { FeeChoices, SalaryPaymentFields, type Choice } from "./payment-fields";
 import { useEffect, useRef, useState } from "react";
 import { useDataRevision } from "./data-refresh";
 import { searchPeople, studentVouchers } from "@/actions/lookups";
@@ -134,14 +135,27 @@ function PeriodFields() {
 export function VoucherForm({
   categories,
   monthlyCategory,
+  methods,
+  statuses,
 }: {
   categories: { id: string; name: string; amount: number }[];
   monthlyCategory: string;
+  methods: { value: string; label: string }[];
+  statuses: Choice[];
 }) {
   const [person, setPerson] = useState<Person | null>(null),
     [items, setItems] = useState<Record<string, number>>({}),
-    [discount, setDiscount] = useState(0);
+    [discount, setDiscount] = useState(0),
+    [fine, setFine] = useState(0),
+    [collect, setCollect] = useState(false),
+    [initialPayment, setInitialPayment] = useState(0);
   const total = Object.values(items).reduce((a, b) => a + b, 0);
+  const payable = Number(
+    Math.max(
+      0,
+      total + fine + (person?.dues ?? 0) - discount - (person?.credit ?? 0),
+    ).toFixed(2),
+  );
   return (
     <ActionForm operation="voucher" label="Generate voucher" goTo="/fees/:id">
       <PersonSelect
@@ -157,6 +171,68 @@ export function VoucherForm({
         }}
       />
       <PeriodFields />
+      <label className="field">
+        <span>Fine (PKR)</span>
+        <input
+          className="control"
+          name="fine"
+          type="number"
+          min="0"
+          step="0.01"
+          value={fine}
+          onChange={(e) => setFine(Number(e.target.value))}
+        />
+      </label>
+      <label className="col-span-full">
+        <input
+          type="checkbox"
+          checked={collect}
+          onChange={(e) => setCollect(e.target.checked)}
+        />{" "}
+        Collect payment now
+      </label>
+      {collect ? (
+        <label className="field">
+          <span>Amount received now</span>
+          <input
+            name="initialPayment"
+            className="control"
+            type="number"
+            min="0.01"
+            step="0.01"
+            required
+            value={initialPayment}
+            onChange={(e) => setInitialPayment(Number(e.target.value))}
+          />
+        </label>
+      ) : (
+        <input type="hidden" name="initialPayment" value="0" />
+      )}
+      <FeeChoices
+        statuses={statuses}
+        methods={methods}
+        calculated={
+          person && Object.keys(items).length > 0 && payable === 0
+            ? "Paid"
+            : !collect || initialPayment === 0
+              ? "Unpaid"
+              : initialPayment >=
+                  Math.max(
+                    0,
+                    total +
+                      fine +
+                      (person?.dues ?? 0) -
+                      discount -
+                      (person?.credit ?? 0),
+                  )
+                ? "Paid"
+                : "Partial"
+        }
+      />
+      <p className="notice col-span-full">
+        By default, issue unpaid and print first. Use Update Payment when
+        payment arrives.
+      </p>
       <Field
         label="Due date"
         name="dueDate"
@@ -241,7 +317,11 @@ export function VoucherForm({
           {formatMoney(
             Math.max(
               0,
-              total + (person?.dues ?? 0) - discount - (person?.credit ?? 0),
+              total +
+                fine +
+                (person?.dues ?? 0) -
+                discount -
+                (person?.credit ?? 0),
             ),
           )}
         </strong>
@@ -250,11 +330,16 @@ export function VoucherForm({
     </ActionForm>
   );
 }
-export function SalaryForm() {
+export function SalaryForm({
+  methods,
+  statuses,
+}: {
+  methods: { value: string; label: string }[];
+  statuses: Choice[];
+}) {
   const [person, setPerson] = useState<Person | null>(null),
     [bonus, setBonus] = useState(0),
-    [deductions, setDeductions] = useState(0),
-    [paid, setPaid] = useState(false);
+    [deductions, setDeductions] = useState(0);
   return (
     <ActionForm operation="salary" label="Generate salary" goTo="/salaries/:id">
       <PersonSelect kind="staff" onSelect={setPerson} />
@@ -283,29 +368,11 @@ export function SalaryForm() {
           onChange={(e) => setDeductions(Number(e.target.value))}
         />
       </label>
-      <label className="field">
-        <span>Payment status</span>
-        <select
-          name="status"
-          className="control"
-          value={paid ? "Paid" : "Unpaid"}
-          onChange={(e) => setPaid(e.target.value === "Paid")}
-        >
-          <option>Unpaid</option>
-          <option>Paid</option>
-        </select>
-      </label>
-      {paid ? (
-        <Field
-          label="Payment date"
-          name="paymentDate"
-          type="date"
-          value={today()}
-          max={today()}
-        />
-      ) : (
-        <input type="hidden" name="paymentDate" value="" />
-      )}
+      <SalaryPaymentFields
+        statuses={statuses}
+        methods={methods}
+        net={Number(((person?.amount ?? 0) + bonus - deductions).toFixed(2))}
+      />
       <div className="notice col-span-full">
         Base salary: {formatMoney(person?.amount ?? 0)} ·{" "}
         <strong>

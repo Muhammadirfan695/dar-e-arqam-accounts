@@ -1,3 +1,4 @@
+import { CSVTools } from "@/components/csv-tools";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { BookInventory } from "@/models";
@@ -53,6 +54,7 @@ export default async function Inventory({
         title="Books & copies"
         subtitle="Know what is in stock, what was purchased and what was issued."
       />
+      <CSVTools kind="inventory" />
       <Panel>
         <details open={!!d}>
           <summary>{d ? `Edit ${d.name}` : "Add inventory item"}</summary>

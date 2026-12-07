@@ -1,3 +1,4 @@
+import { configuredOptions } from "@/lib/options";
 import { requireAdmin } from "@/lib/auth";
 import { FeeCategory, SchoolSettings } from "@/models";
 import { PageTitle, Panel } from "@/components/common";
@@ -16,6 +17,8 @@ export default async function NewVoucher() {
       />
       <Panel>
         <VoucherForm
+          statuses={await configuredOptions("financialStatuses")}
+          methods={await configuredOptions("paymentMethods")}
           categories={categories.map((c) => ({
             id: String(c._id),
             name: c.name,

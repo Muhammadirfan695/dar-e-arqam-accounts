@@ -1,3 +1,5 @@
+import { ClassSection } from "@/components/class-section";
+import { ConfiguredSelect } from "@/components/configured-select";
 import { inputDate } from "@/lib/dates";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -22,7 +24,9 @@ export default async function StudentDetail({
   const isNew = id === "new";
   const s = isNew ? null : await Student.findById(validId(id)).lean();
   if (!isNew && !s) notFound();
-  const classes = await Class.find({ isActive: true })
+  const classes = await Class.find({
+    $or: [{ isActive: true }, ...(s ? [{ _id: s.classId }] : [])],
+  })
     .sort({ sortOrder: 1 })
     .lean();
   const tab = scalar(p, "tab") === "payments" ? "payments" : "vouchers";
@@ -67,14 +71,16 @@ export default async function StudentDetail({
             name="fatherName"
             value={s?.fatherName}
           />
-          <Select
-            label="Class"
-            name="classId"
-            value={s ? String(s.classId) : undefined}
-            options={classes.map((c) => ({
-              value: String(c._id),
-              label: c.name,
+          <ClassSection
+            classes={classes.map((c) => ({
+              id: String(c._id),
+              name: c.name,
+              sections: (c.sections ?? []).filter(
+                (name) => !(c.inactiveSections ?? []).includes(name),
+              ),
             }))}
+            classId={s ? String(s.classId) : ""}
+            section={s?.section ?? ""}
           />
           <Field
             label="Parent WhatsApp number"
@@ -101,11 +107,11 @@ export default async function StudentDetail({
             value={s?.previousDues ?? 0}
             readOnly={!!hasHistory}
           />
-          <Select
+          <ConfiguredSelect
+            kind="studentStatuses"
             label="Status"
             name="status"
-            value={s?.status ?? "Active"}
-            options={["Active", "Left"].map((v) => ({ value: v, label: v }))}
+            value={s?.status ?? ""}
           />
         </ActionForm>
       </Panel>

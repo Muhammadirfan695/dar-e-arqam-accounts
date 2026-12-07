@@ -1,3 +1,6 @@
+import { CSVTools } from "@/components/csv-tools";
+import { StudentCounts } from "@/components/student-counts";
+import { configuredOptions } from "@/lib/options";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { Class, Student } from "@/models";
@@ -41,9 +44,17 @@ export default async function Students({
         }
       : {}),
     ...(objectId.safeParse(classId).success ? { classId } : {}),
-    ...(["Active", "Left"].includes(status) ? { status } : {}),
+    ...(status ? { status } : {}),
+    ...(scalar(params, "section")
+      ? {
+          section:
+            scalar(params, "section") === "__none"
+              ? { $in: ["", null] }
+              : scalar(params, "section"),
+        }
+      : {}),
   };
-  const [students, total, classes] = await Promise.all([
+  const [students, total, classes, historicalSections] = await Promise.all([
     Student.find(filter)
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
@@ -51,14 +62,20 @@ export default async function Students({
       .lean(),
     Student.countDocuments(filter),
     Class.find().sort({ sortOrder: 1 }).lean(),
+    Student.distinct(
+      "section",
+      objectId.safeParse(classId).success ? { classId } : {},
+    ),
   ]);
   return (
     <>
+      <StudentCounts />
       <PageTitle
         title="Students"
         subtitle="Every learner, their family contact and fee balance."
         action={<NewLink href="/students/new">Add student</NewLink>}
       />
+      <CSVTools kind="students" />
       <Panel>
         <Filters
           selects={[
@@ -71,9 +88,24 @@ export default async function Students({
               })),
             },
             {
+              name: "section",
+              label: "Section",
+              options: [
+                { value: "__none", label: "No section" },
+                ...[
+                  ...new Set([
+                    ...historicalSections.filter(Boolean),
+                    ...classes
+                      .filter((c) => !classId || String(c._id) === classId)
+                      .flatMap((c) => c.sections ?? []),
+                  ]),
+                ].map((value) => ({ value, label: value })),
+              ],
+            },
+            {
               name: "status",
               label: "Status",
-              options: ["Active", "Left"].map((v) => ({ value: v, label: v })),
+              options: await configuredOptions("studentStatuses", "", true),
             },
           ]}
         />
@@ -97,7 +129,8 @@ export default async function Students({
                 </small>
               </td>
               <td>
-                {classes.find((c) => String(c._id) === String(s.classId))?.name}
+                {classes.find((c) => String(c._id) === String(s.classId))?.name}{" "}
+                {s.section && ` / ${s.section}`}
               </td>
               <td>{s.whatsappNumber}</td>
               <td>{formatMoney(s.previousDues)}</td>

@@ -1,3 +1,10 @@
+import { OptionManager } from "@/components/option-manager";
+import {
+  defaults,
+  resolveOptions,
+  optionTitles,
+  type OptionKind,
+} from "@/lib/options";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { Class, FeeCategory, ExpenseCategory, SchoolSettings } from "@/models";
@@ -94,6 +101,26 @@ export default async function Settings({
             required={false}
           />
           <Notes name="address" label="Address" value={school?.address} />
+          <Field
+            label="Bank name"
+            name="bankName"
+            value={school?.bankName}
+            required={false}
+          />
+          <Field
+            label="Bank account #"
+            name="bankAccount"
+            value={school?.bankAccount}
+            required={false}
+          />
+          <Notes
+            label="Due date / late fee note"
+            name="challanNote"
+            value={
+              school?.challanNote ??
+              "Note: The Challan must be paid within due date."
+            }
+          />
           <Select
             label="Monthly fee category (uses class fee)"
             name="monthlyFeeCategoryId"
@@ -127,6 +154,23 @@ export default async function Settings({
             printed documents.
           </p>
         </ActionForm>
+      </Panel>
+      <Panel title="Statuses & payment methods">
+        <p className="muted mb-4">
+          Add, rename, enable, disable, or delete dropdown choices. Custom fee
+          and salary statuses are labels; paid amounts still determine balances.
+        </p>
+        {(Object.keys(defaults) as OptionKind[]).map((kind) => (
+          <details key={kind} className="mb-4">
+            <summary>{optionTitles[kind]}</summary>
+            <div className="mt-4">
+              <OptionManager
+                kind={kind}
+                options={resolveOptions(school, kind)}
+              />
+            </div>
+          </details>
+        ))}
       </Panel>
       <Panel title="Classes & categories">
         <div className="quick-links mb-6">
@@ -193,6 +237,14 @@ export default async function Settings({
               value={String(d?.isActive ?? true)}
               options={activeOptions}
             />
+            {tab === "classes" && !d && (
+              <Field
+                label="Initial sections (comma separated)"
+                name="sections"
+                required={false}
+                value=""
+              />
+            )}
             {tab === "classes" ? (
               <>
                 <Field
@@ -239,6 +291,24 @@ export default async function Settings({
           </ActionForm>
         </div>
       </Panel>
+      {tab === "classes" && d && (
+        <Panel title={`Sections - ${d.name}`}>
+          <OptionManager
+            kind="sections"
+            classId={String(d._id)}
+            options={("sections" in d
+              ? ((d.sections as string[]) ?? [])
+              : []
+            ).map((name) => ({
+              name,
+              isActive: !(
+                "inactiveSections" in d &&
+                ((d.inactiveSections as string[]) ?? []).includes(name)
+              ),
+            }))}
+          />
+        </Panel>
+      )}
       <Panel title="Change login password">
         <ActionForm action={changePassword} label="Update password">
           <Field

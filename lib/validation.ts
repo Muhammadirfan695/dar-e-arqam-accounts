@@ -43,10 +43,11 @@ export const studentSchema = z.object({
   name: text,
   fatherName: text,
   classId: objectId,
+  section: z.string().trim().max(200).default(""),
   whatsappNumber: phoneNumber,
   admissionDate: date,
   previousDues: amount,
-  status: z.enum(["Active", "Left"]),
+  status: text,
 });
 export const staffSchema = z.object({
   name: text,
@@ -54,13 +55,17 @@ export const staffSchema = z.object({
   whatsappNumber: phoneNumber,
   baseSalary: amount,
   joiningDate: date,
-  status: z.enum(["Active", "Inactive"]),
+  status: text,
 });
 export const voucherSchema = z.object({
   studentId: objectId,
   ...period,
   dueDate: date,
   discount: amount,
+  fine: amount.default(0),
+  initialPayment: amount.default(0),
+  statusLabel: z.union([text, z.literal("")]).optional(),
+  paymentMethod: text.default("Cash"),
   items: z
     .array(z.object({ categoryId: objectId, amount }))
     .min(1)
@@ -71,7 +76,8 @@ export const paymentSchema = z.object({
   voucherId: objectId,
   amount: positiveAmount,
   idempotencyKey: z.uuid(),
-  method: z.enum(["Cash", "Bank", "Other"]),
+  method: text,
+  statusLabel: z.union([text, z.literal("")]).optional(),
   notes: note,
 });
 export const salarySchema = z.object({
@@ -79,8 +85,10 @@ export const salarySchema = z.object({
   ...period,
   bonus: amount,
   deductions: amount,
-  status: z.enum(["Paid", "Unpaid"]),
+  status: text,
+  paidAmount: amount.optional(),
   paymentDate: z.string(),
+  paymentMethod: text.default("Cash"),
   notes: note,
 });
 export type ActionResult = { ok: boolean; message: string; id?: string };

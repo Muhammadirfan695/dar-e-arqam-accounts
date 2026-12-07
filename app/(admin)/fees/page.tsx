@@ -1,6 +1,14 @@
+import { configuredOptions } from "@/lib/options";
+import {
+  displayStatus,
+  statusFilter,
+  salaryPaid,
+} from "@/lib/financial-status";
+import { CSVTools } from "@/components/csv-tools";
+import { feeMessage, whatsappLink } from "@/lib/whatsapp";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
-import { FeeVoucher } from "@/models";
+import { Student, SchoolSettings, FeeVoucher } from "@/models";
 import {
   Badge,
   NewLink,
@@ -30,6 +38,9 @@ export default async function Fees({
     r = regexSearch(p),
     status = scalar(p, "status");
   const filter: Record<string, unknown> = {
+    ...(scalar(p, "section")
+      ? { "studentSnapshot.section": scalar(p, "section") }
+      : {}),
     ...monthFilter(p),
     ...(r
       ? {
@@ -40,7 +51,15 @@ export default async function Fees({
           ],
         }
       : {}),
-    ...(["Paid", "Partial", "Unpaid"].includes(status) ? { status } : {}),
+    ...statusFilter(status),
+    ...(scalar(p, "method")
+      ? {
+          paymentMethod:
+            scalar(p, "method") === "Cash"
+              ? { $in: ["Cash", null] }
+              : scalar(p, "method"),
+        }
+      : {}),
   };
   const [docs, total] = await Promise.all([
     FeeVoucher.find(filter)
@@ -50,6 +69,10 @@ export default async function Fees({
       .lean(),
     FeeVoucher.countDocuments(filter),
   ]);
+  const people = await Student.find({
+    _id: { $in: docs.map((d) => d.studentId) },
+  }).lean();
+  const school = await SchoolSettings.findOne().lean();
   return (
     <>
       <PageTitle
@@ -57,17 +80,30 @@ export default async function Fees({
         subtitle="Generate fees, collect payments and keep dues in view."
         action={<NewLink href="/fees/new">Generate voucher</NewLink>}
       />
+      <CSVTools kind="fees" />
       <Panel>
         <Filters
           month
           selects={[
             {
+              name: "section",
+              label: "Section",
+              options: (await FeeVoucher.distinct("studentSnapshot.section"))
+                .filter(Boolean)
+                .map((value) => ({
+                  value: String(value),
+                  label: String(value),
+                })),
+            },
+            {
+              name: "method",
+              label: "Payment method",
+              options: await configuredOptions("paymentMethods", "", true),
+            },
+            {
               name: "status",
               label: "Status",
-              options: ["Paid", "Partial", "Unpaid"].map((v) => ({
-                value: v,
-                label: v,
-              })),
+              options: await configuredOptions("financialStatuses", "", true),
             },
           ]}
         />
@@ -79,6 +115,7 @@ export default async function Fees({
             "Paid / settled",
             "Remaining",
             "Status",
+            "Payment method",
             "Actions",
           ]}
           empty={!docs.length}
@@ -88,6 +125,11 @@ export default async function Fees({
               <td>
                 <strong>{d.studentSnapshot?.name}</strong>
                 <small>{d.voucherNo}</small>
+                <small>
+                  {d.studentSnapshot?.className}{" "}
+                  {d.studentSnapshot?.section &&
+                    `/ ${d.studentSnapshot.section}`}
+                </small>
               </td>
               <td>
                 {d.billingMonth}/{d.billingYear}
@@ -96,10 +138,37 @@ export default async function Fees({
               <td>{formatMoney(d.paidAmount)}</td>
               <td>{formatMoney(d.remainingBalance)}</td>
               <td>
-                <Badge value={d.status} />
+                <Badge value={displayStatus(d)} />
               </td>
+              <td>{d.paymentMethod ?? "Cash"}</td>
               <td>
-                <Link href={`/fees/${d._id}`}>Payment / Print / WhatsApp</Link>
+                <div className="flex flex-wrap gap-2">
+                  <Link href={`/fees/${d._id}#edit`}>Edit Voucher</Link>
+                  <Link href={`/fees/${d._id}#payment`}>Update Payment</Link>
+                  <Link href={`/fees/${d._id}?print=1`}>
+                    Print (3-Copy Challan)
+                  </Link>
+                  {d.studentSnapshot &&
+                    people.find(
+                      (p) => String(p._id) === String(d.studentId),
+                    ) && (
+                      <a
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        href={whatsappLink(
+                          people.find(
+                            (p) => String(p._id) === String(d.studentId),
+                          )!.whatsappNumber,
+                          feeMessage(school?.name ?? "Dar-e-Arqam School", {
+                            ...d,
+                            studentSnapshot: d.studentSnapshot,
+                          }),
+                        )}
+                      >
+                        WhatsApp
+                      </a>
+                    )}
+                </div>
                 <DeleteButton entity="voucher" id={String(d._id)} />
               </td>
             </tr>
